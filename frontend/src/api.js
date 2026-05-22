@@ -1,0 +1,50 @@
+const BASE = '/api'
+
+async function req(path) {
+  try {
+    const res = await fetch(BASE + path)
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      const message = body.detail || `Error ${res.status}`
+      return { data: null, error: { message, status: res.status } }
+    }
+    return { data: await res.json(), error: null }
+  } catch (e) {
+    return { data: null, error: { message: 'Network error — is the API running?', status: 0 } }
+  }
+}
+
+export function fetchPlayer(name) {
+  return req(`/player/${encodeURIComponent(name)}`)
+}
+
+export function fetchTeam(abbr) {
+  return req(`/team/${encodeURIComponent(abbr)}`)
+}
+
+export function fetchRankings({ position, side, team, minConfidence, season = 2024, limit = 100 } = {}) {
+  const p = new URLSearchParams()
+  if (position) p.set('position', position)
+  if (side) p.set('side', side)
+  if (team) p.set('team', team)
+  if (minConfidence) p.set('min_confidence', minConfidence)
+  p.set('season', season)
+  p.set('limit', limit)
+  return req(`/rankings?${p}`)
+}
+
+export function fetchRookies({ position, draftYear, limit = 100 } = {}) {
+  const p = new URLSearchParams()
+  if (position) p.set('position', position)
+  if (draftYear) p.set('draft_year', draftYear)
+  p.set('limit', limit)
+  return req(`/rookies?${p}`)
+}
+
+export function fetchTeams() {
+  return req('/teams')
+}
+
+export function fetchHealth() {
+  return req('/health')
+}
