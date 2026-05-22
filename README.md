@@ -1,0 +1,87 @@
+# NFL Player Analytics Platform
+
+End-to-end system for evaluating NFL player value relative to salary cap. Ingests data from 15 sources, trains XGBoost surplus value models, and serves results through a REST API and React frontend.
+
+## What It Does
+
+- **Surplus value modeling** — predicts what a player is worth on the open market vs. their actual cap hit, for offense, defense, and offensive line separately
+- **Rookie projection** — projects 3-year PFF grade averages using pre-draft signals (combine, college PFF grades, recruiting ranking, draft capital)
+- **Team roster audit** — scores each of the 32 teams against a championship-caliber template across 8 unit grades
+- **Player intelligence reports** — single endpoint returns PFF grades, NGS tracking stats, aging curve projection, scheme fit scores, contract structure, injury history, and college profile for any player
+
+## Stack
+
+- **Data**: nflverse, Pro Football Focus, Next Gen Stats, Over the Cap, 538 ELO, college football APIs, Pro Football Reference
+- **Pipeline**: Python (pandas, nfl-data-py), 16-step orchestrated ingestion → master dataset build → feature engineering → model training
+- **Models**: XGBoost (3 surplus value models + 1 rookie projection model), trained on 2012–2024 player-seasons
+- **API**: FastAPI with fuzzy player name matching (rapidfuzz)
+- **Frontend**: React + Vite
+
+## Data
+
+15 sources, ~70GB locally (not tracked in git):
+
+| Source | Coverage | Use |
+|--------|----------|-----|
+| nflverse play-by-play | 1999–2025 | EPA, participation, snap counts |
+| PFF grades | 2012–2024 | Offense, defense, OL, passing, coverage, pass rush |
+| PFF NCAA grades | 2010–2024 | Pre-draft college performance |
+| Next Gen Stats | 2016–2024 | Separation, RYOE, CPAE |
+| Over the Cap | 2012–2024 | Cap hits, guaranteed money, contract structure |
+| College Football API | 2010–2024 | PPA, usage, recruiting ratings |
+| 538 ELO | 2000–2024 | Opponent quality |
+
+## Models
+
+**Model 1 (Offense)** — predicts market value for QB/WR/RB/TE from PFF grade, snap share, age, experience, contract year flag, injury history. Trained on ~12,000 player-seasons.
+
+**Model 1b (Defense)** — same framework for DL/LB/DB with position-specific grade columns.
+
+**Model 1c (OL)** — pass block / run block grades as primary signals.
+
+**Model 4 (Rookie Projection)** — predicts years 1–3 average PFF grade from draft position, pre-draft PFF grade, recruiting stars, college PPA, combine measurables. Covers QB/WR/RB/TE.
+
+## API Endpoints
+
+```
+GET /player/{name}     Full player report — fuzzy name match, works with partial names
+GET /rankings          Surplus value rankings — filter by position, team, side, confidence
+GET /team/{abbr}       Team roster audit vs championship template
+GET /rookies           Rookie projections — filter by position, draft year
+GET /teams             All 32 teams ranked by roster gap score
+GET /health            Data load status
+```
+
+Run locally:
+```bash
+pip install -r requirements.txt
+uvicorn api.main:app --reload       # API on :8000
+cd frontend && npm install && npm run dev   # Frontend on :5173
+```
+
+## Project Structure
+
+```
+scripts/
+  pipeline.py              Orchestrates all 16 pipeline steps
+  pull_*.py                Data ingestion (nflverse, PFF, college, contracts, external)
+  build_*.py               Master dataset construction (v3 → v4 → v5)
+  train_model*.py          Model training
+  player_report.py         Player intelligence report generator
+  team_audit.py            Team roster gap analysis
+api/
+  main.py                  FastAPI app — all endpoints
+frontend/
+  src/                     React components, pages, API client
+notebooks/
+  model1_contract_surplus.ipynb
+  model1b_defense_surplus.ipynb
+  model2_team_win_model.ipynb
+  model3_aging_curves.ipynb
+  model4_rookie_projection.ipynb
+  model5_scheme_fit.ipynb
+  roster_optimizer.ipynb
+models/                    Model outputs and feature matrices (generated, not tracked)
+data/                      Raw and processed data (not tracked)
+data_sources.yaml          Registry of all sources, join keys, refresh cadence
+```
