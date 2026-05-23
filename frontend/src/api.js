@@ -18,6 +18,13 @@ export function fetchPlayer(name) {
   return req(`/player/${encodeURIComponent(name)}`)
 }
 
+export function searchPlayers(query, limit = 8) {
+  const p = new URLSearchParams()
+  p.set('q', query)
+  p.set('limit', limit)
+  return req(`/players/search?${p}`)
+}
+
 export function fetchTeam(abbr) {
   return req(`/team/${encodeURIComponent(abbr)}`)
 }

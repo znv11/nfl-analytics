@@ -14,6 +14,59 @@ import CollegeCard from '../components/player/CollegeCard'
 import ContractStructureCard from '../components/player/ContractStructureCard'
 import RookieProjectionCard from '../components/player/RookieProjectionCard'
 
+function DataCoverageCard({ data }) {
+  if (!data?.data_coverage && !data?.seasons?.length) return null
+
+  const coverage = data.data_coverage || {}
+  const available = Object.entries(coverage)
+    .filter(([, value]) => value === true)
+    .map(([key]) => key.replace(/^has_/, '').replaceAll('_', ' '))
+  const seasons = data.seasons || []
+  const recent = seasons.slice(-6).reverse()
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Local Data Coverage</span>
+        {data.source === 'player_index' && <span className="text-muted">Index only</span>}
+      </div>
+
+      {available.length > 0 && (
+        <div className="coverage-tags">
+          {available.map(item => <span key={item}>{item}</span>)}
+        </div>
+      )}
+
+      {recent.length > 0 && (
+        <div className="table-wrap compact-history">
+          <table>
+            <thead>
+              <tr>
+                <th>Season</th>
+                <th>Team</th>
+                <th>Pos</th>
+                <th>Games</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map(row => (
+                <tr key={`${row.season}-${row.team}-${row.position}`}>
+                  <td>{row.season}</td>
+                  <td>{row.team || '-'}</td>
+                  <td>{row.position || '-'}</td>
+                  <td>{row.games ?? '-'}</td>
+                  <td>{row.status || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function PlayerReport() {
   const { name } = useParams()
   const { data, loading, error } = useFetch(() => fetchPlayer(name), [name])
@@ -29,6 +82,7 @@ export default function PlayerReport() {
   return (
     <div className="page-container">
       <PlayerHero data={data} />
+      <DataCoverageCard data={data} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />
       <AdvancedStatsCard

@@ -69,6 +69,9 @@ def load_data():
         "pressure": "models/pressure_features.csv",
         "recv_adv": "models/receiving_advanced_features.csv",
         "prush":    "models/pass_rush_features.csv",
+        "players":  "data/derived/players_master.csv",
+        "seasons":  "data/derived/player_seasons.csv",
+        "coverage": "data/derived/data_coverage.csv",
     }
     required = {"off", "def", "ol", "gaps"}
 
@@ -171,6 +174,91 @@ def _lookup_advanced(df_key, gsis_id, season=2024):
     return rows.iloc[0] if not rows.empty else None
 
 
+def _player_identity(row) -> dict:
+    """Return the stable public identity fields for a row from players_master."""
+    return {
+        "player_key":   nan_to_none(row.get("player_key")),
+        "player_name":  nan_to_none(row.get("player_name")),
+        "position":     nan_to_none(row.get("position")),
+        "team":         nan_to_none(row.get("latest_team")),
+        "first_season": nan_to_none(row.get("first_season")),
+        "last_season":  nan_to_none(row.get("last_season")),
+        "is_current":   nan_to_none(row.get("is_current_local")),
+        "sources":      nan_to_none(row.get("sources")),
+    }
+
+
+def find_player_index(query: str):
+    """Fuzzy search the all-local player index."""
+    players = _DATA.get("players")
+    if players is None or players.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = players[players["player_key"].astype(str) == q]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    q_lower = q.lower()
+    exact_name = players[players["player_name"].fillna("").astype(str).str.lower() == q_lower]
+    if not exact_name.empty:
+        return exact_name.sort_values(
+            ["is_current_local", "last_season"],
+            ascending=[False, False],
+            na_position="last",
+        ).iloc[0]
+
+    search = players["search_text"].fillna("").astype(str)
+    contains = players[search.str.contains(q_lower, case=False, regex=False)]
+    if not contains.empty:
+        return contains.sort_values(
+            ["is_current_local", "last_season", "player_name"],
+            ascending=[False, False, True],
+            na_position="last",
+        ).iloc[0]
+
+    names = players["player_name"].fillna("").astype(str).str.lower().tolist()
+    aliases = players["aliases"].fillna("").astype(str).str.lower().tolist()
+    search_space = [f"{n} {a}".strip() for n, a in zip(names, aliases)]
+    match = process.extractOne(
+        q.lower(),
+        search_space,
+        scorer=fuzz.token_sort_ratio,
+        score_cutoff=55,
+    )
+    if not match:
+        return None
+    _, _, idx = match
+    return players.iloc[idx]
+
+
+def _player_seasons(player_key: str) -> list[dict]:
+    seasons = _DATA.get("seasons")
+    if seasons is None or seasons.empty:
+        return []
+    rows = seasons[seasons["player_key"].astype(str) == str(player_key)].sort_values("season")
+    cols = [
+        "season", "team", "position", "age", "years_exp", "games", "status",
+        "passing_yards", "passing_epa", "rushing_yards", "rushing_epa",
+        "receiving_yards", "receiving_epa", "pff_off_grades_offense",
+        "pff_def_grades_defense", "pff_blk_grades_pass_block", "cap_hit_m",
+        "has_master_v5", "has_roster", "has_player_stats",
+    ]
+    return [
+        {c: nan_to_none(r.get(c)) for c in cols if c in rows.columns}
+        for _, r in rows.iterrows()
+    ]
+
+
+def _data_coverage(player_row) -> dict:
+    keys = [
+        "has_rosters", "has_rosters_weekly", "has_master_v5", "has_draft_picks",
+        "has_rookie_projection", "has_offense_model_2024",
+        "has_defense_model_2024", "has_ol_model_2024",
+    ]
+    return {k: bool(player_row.get(k)) for k in keys if k in player_row.index}
+
+
 # ── Player lookup ─────────────────────────────────────────────────────────────
 def find_player(name_query: str):
     """
@@ -189,6 +277,18 @@ def find_player(name_query: str):
     off_names = off["player_name"].fillna("").str.lower().tolist()
     def_names = dfd["player"].fillna("").str.lower().tolist()
     ol_names  = ol["player_name"].fillna("").str.lower().tolist()
+    q = name_query.lower().strip()
+
+    exact_off = off[off["player_name"].fillna("").str.lower() == q]
+    if not exact_off.empty:
+        return exact_off.iloc[0], "offense"
+    exact_def = dfd[dfd["player"].fillna("").str.lower() == q]
+    if not exact_def.empty:
+        return exact_def.iloc[0], "defense"
+    exact_ol = ol[ol["player_name"].fillna("").str.lower() == q]
+    if not exact_ol.empty:
+        return exact_ol.iloc[0], "ol"
+
     all_names = off_names + def_names + ol_names
     sources   = (
         ["offense"] * len(off_names)
@@ -197,10 +297,10 @@ def find_player(name_query: str):
     )
 
     match = process.extractOne(
-        name_query.lower().strip(),
+        q,
         all_names,
         scorer=fuzz.token_sort_ratio,
-        score_cutoff=60,
+        score_cutoff=85,
     )
     if not match:
         return None, None
@@ -296,6 +396,63 @@ def health():
     }
 
 
+@app.get("/players/search")
+def player_search(
+    q: str = Query("", description="Player name or alias"),
+    limit: int = Query(8, ge=1, le=25),
+):
+    """Autocomplete/search across the local all-player index."""
+    players = _DATA.get("players")
+    if players is None or players.empty:
+        return {"query": q, "count": 0, "players": []}
+
+    query = q.strip().lower()
+    if not query:
+        pool = players.sort_values(["is_current_local", "last_season"], ascending=[False, False])
+        rows = pool.head(limit)
+    else:
+        search = players["search_text"].fillna("").astype(str)
+        contains = players[search.str.contains(query, case=False, regex=False)]
+        if contains.empty:
+            choices = search.tolist()
+            matches = process.extract(query, choices, scorer=fuzz.token_sort_ratio, limit=limit)
+            idxs = [idx for _, score, idx in matches if score >= 45]
+            rows = players.iloc[idxs] if idxs else players.iloc[[]]
+        else:
+            rows = contains.sort_values(
+                ["is_current_local", "last_season", "player_name"],
+                ascending=[False, False, True],
+                na_position="last",
+            ).head(limit)
+
+    result = [_player_identity(row) for _, row in rows.head(limit).iterrows()]
+    return {"query": q, "count": len(result), "players": result}
+
+
+@app.get("/players/{player_key}")
+def player_profile(player_key: str):
+    """Canonical player profile from the local index."""
+    row = find_player_index(player_key)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Player not found: '{player_key}'")
+    key = row["player_key"]
+    return {
+        **_player_identity(row),
+        "aliases": nan_to_none(row.get("aliases")),
+        "data_coverage": _data_coverage(row),
+        "seasons": _player_seasons(key),
+    }
+
+
+@app.get("/players/{player_key}/seasons")
+def player_profile_seasons(player_key: str):
+    row = find_player_index(player_key)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Player not found: '{player_key}'")
+    seasons = _player_seasons(row["player_key"])
+    return {"player": _player_identity(row), "count": len(seasons), "seasons": seasons}
+
+
 @app.get("/player/{name}")
 def player_report(name: str):
     """
@@ -307,10 +464,47 @@ def player_report(name: str):
 
     row, source = find_player(name)
     if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
-        )
+        indexed = find_player_index(name)
+        if indexed is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
+            )
+        seasons = _player_seasons(indexed["player_key"])
+        years_exp = None
+        first_season = nan_to_none(indexed.get("first_season"))
+        last_season = nan_to_none(indexed.get("last_season"))
+        if first_season is not None and last_season is not None:
+            years_exp = int(last_season) - int(first_season) + 1
+        return {
+            "player_key":   nan_to_none(indexed.get("player_key")),
+            "player_name":  nan_to_none(indexed.get("player_name")),
+            "team":         nan_to_none(indexed.get("latest_team")),
+            "position":     nan_to_none(indexed.get("position")),
+            "source":       "player_index",
+            "season":       last_season,
+            "contract_value": {
+                "cap_hit_m":       None,
+                "predicted_cap_m": None,
+                "surplus_m":       None,
+                "confidence_tier": "Historical / index only",
+                "snap_cred":       None,
+                "total_snaps":     None,
+                "years_exp":       years_exp,
+            },
+            "performance":         {},
+            "pff_advanced":        {},
+            "ngs_tracking":        {},
+            "ol_blocking":         {},
+            "scheme_fit":          {},
+            "recruiting":          {},
+            "college":             {},
+            "injury_risk":         {},
+            "contract_structure":  {},
+            "rookie_projection":   None,
+            "data_coverage":       _data_coverage(indexed),
+            "seasons":             seasons,
+        }
 
     # Core fields by source
     if source == "offense":
