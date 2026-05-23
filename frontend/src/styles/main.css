@@ -320,6 +320,19 @@ h3 { font-size: 1rem; font-weight: 600; }
 .bucket-strong { color: var(--grade-good); background: rgba(134,239,172,0.08); }
 .bucket-starter { color: var(--grade-mid); background: rgba(245,158,11,0.10); }
 .bucket-depth, .bucket-risk, .bucket-ungraded { color: var(--text-secondary); background: var(--bg-elevated); }
+.risk-meter { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.risk-meter-track {
+  flex: 1;
+  height: 8px;
+  background: var(--bg-elevated);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.risk-meter-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--grade-mid);
+}
 
 /* === 9. TABLES === */
 .table-wrap { overflow-x: auto; }

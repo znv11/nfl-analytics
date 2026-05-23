@@ -20,7 +20,7 @@ function InternalGradeCard({ grade }) {
   return (
     <div className="card internal-grade-card">
       <div className="card-header">
-        <span className="card-title">Internal Grade v0</span>
+        <span className="card-title">Internal Grade {grade.version || 'v1'}</span>
         <span className={`grade-bucket bucket-${grade.grade_bucket || 'ungraded'}`}>
           {grade.grade_bucket || 'ungraded'}
         </span>
@@ -31,7 +31,32 @@ function InternalGradeCard({ grade }) {
           <span>{grade.grade_confidence || 'low'} confidence</span>
           <span>{grade.graded_seasons ?? 0} graded seasons</span>
           <span>latest {grade.latest_graded_season || '-'}</span>
+          {grade.position_group && <span>{grade.position_group}</span>}
         </div>
+      </div>
+    </div>
+  )
+}
+
+function AvailabilityRiskCard({ risk }) {
+  if (!risk || risk.availability_risk_v0 == null) return null
+  const value = Math.round(risk.availability_risk_v0)
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Availability Risk v0</span>
+        <span className="text-muted">{risk.availability_confidence_v0 || 'low'} confidence</span>
+      </div>
+      <div className="risk-meter">
+        <div className="risk-meter-track">
+          <div className="risk-meter-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+        </div>
+        <span className="value-md">{value}%</span>
+      </div>
+      <div className="internal-grade-meta">
+        <span>avg games last 3: {risk.avg_games_last3 ?? '-'}</span>
+        <span>latest {risk.latest_availability_season || '-'}</span>
       </div>
     </div>
   )
@@ -106,6 +131,7 @@ export default function PlayerReport() {
     <div className="page-container">
       <PlayerHero data={data} />
       <InternalGradeCard grade={data.internal_grade} />
+      <AvailabilityRiskCard risk={data.availability_risk} />
       <DataCoverageCard data={data} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />

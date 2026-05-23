@@ -73,6 +73,9 @@ def load_data():
         "seasons":  "data/derived/player_seasons.csv",
         "coverage": "data/derived/data_coverage.csv",
         "internal_grades": "data/derived/internal_player_grades.csv",
+        "internal_grades_v1": "data/derived/internal_player_grades_v1.csv",
+        "availability_risk": "data/derived/availability_risk_v0.csv",
+        "team_strength": "data/derived/team_strength_v0.csv",
     }
     required = {"off", "def", "ol", "gaps"}
 
@@ -260,28 +263,62 @@ def _data_coverage(player_row) -> dict:
     return {k: bool(player_row.get(k)) for k in keys if k in player_row.index}
 
 
+def _find_generated_row(df_key: str, player_key: str | None = None, player_name: str | None = None):
+    df = _DATA.get(df_key)
+    if df is None or df.empty:
+        return None
+
+    rows = pd.DataFrame()
+    if player_key and "player_key" in df.columns:
+        rows = df[df["player_key"].astype(str) == str(player_key)]
+    if rows.empty and player_name and "player_name" in df.columns:
+        rows = df[df["player_name"].fillna("").astype(str).str.lower() == player_name.lower()]
+    if rows.empty:
+        return None
+    return rows.iloc[0]
+
+
 def _internal_grade(player_key: str | None = None, player_name: str | None = None) -> dict | None:
+    row = _find_generated_row("internal_grades_v1", player_key, player_name)
+    if row is not None:
+        return {
+            "version": "v1",
+            "internal_grade": nan_to_none(row.get("internal_grade_v1")),
+            "grade_bucket": nan_to_none(row.get("grade_bucket_v1")),
+            "grade_confidence": nan_to_none(row.get("grade_confidence_v1")),
+            "latest_graded_season": nan_to_none(row.get("latest_graded_season_v1")),
+            "graded_seasons": nan_to_none(row.get("graded_seasons_v1")),
+            "latest_season_grade": nan_to_none(row.get("latest_season_grade_v1")),
+            "position_group": nan_to_none(row.get("position_group_v1")),
+            "missing_inputs": nan_to_none(row.get("missing_grade_inputs_v1")),
+        }
+
     grades = _DATA.get("internal_grades")
     if grades is None or grades.empty:
         return None
 
-    rows = pd.DataFrame()
-    if player_key:
-        rows = grades[grades["player_key"].astype(str) == str(player_key)]
-    if rows.empty and player_name:
-        rows = grades[grades["player_name"].fillna("").astype(str).str.lower() == player_name.lower()]
-    if rows.empty:
+    row = _find_generated_row("internal_grades", player_key, player_name)
+    if row is None:
         return None
 
-    row = rows.iloc[0]
-    return row_to_dict(
-        row,
-        [
-            "internal_grade", "grade_bucket", "grade_confidence",
-            "latest_graded_season", "graded_seasons", "latest_season_grade",
-            "latest_position_group",
-        ],
-    )
+    grade = row_to_dict(row, [
+        "internal_grade", "grade_bucket", "grade_confidence",
+        "latest_graded_season", "graded_seasons", "latest_season_grade",
+        "latest_position_group",
+    ])
+    grade["version"] = "v0"
+    grade["position_group"] = grade.pop("latest_position_group", None)
+    return grade
+
+
+def _availability_risk(player_key: str | None = None, player_name: str | None = None) -> dict | None:
+    row = _find_generated_row("availability_risk", player_key, player_name)
+    if row is None:
+        return None
+    return row_to_dict(row, [
+        "availability_risk_v0", "availability_score_v0", "avg_games_last3",
+        "availability_confidence_v0", "latest_availability_season",
+    ])
 
 
 # ── Player lookup ─────────────────────────────────────────────────────────────
@@ -512,6 +549,10 @@ def player_report(name: str):
                 player_key=indexed.get("player_key"),
                 player_name=indexed.get("player_name"),
             ),
+            "availability_risk": _availability_risk(
+                player_key=indexed.get("player_key"),
+                player_name=indexed.get("player_name"),
+            ),
             "contract_value": {
                 "cap_hit_m":       None,
                 "predicted_cap_m": None,
@@ -717,6 +758,10 @@ def player_report(name: str):
         "source":      source,
         "season":      2024,
         "internal_grade": _internal_grade(
+            player_key=indexed_player.get("player_key") if indexed_player is not None else None,
+            player_name=player_name,
+        ),
+        "availability_risk": _availability_risk(
             player_key=indexed_player.get("player_key") if indexed_player is not None else None,
             player_name=player_name,
         ),
@@ -946,6 +991,62 @@ def rankings(
             "team": team, "min_confidence": min_confidence,
         },
         "players": rows[:limit],
+    }
+
+
+@app.get("/internal-rankings")
+def internal_rankings(
+    position: Optional[str] = Query(None, description="QB, WR, RB, TE, DL, LB, DB, G, T, C"),
+    team: Optional[str] = Query(None, description="Team abbreviation"),
+    current_only: bool = Query(True),
+    limit: int = Query(100, le=500, ge=1),
+):
+    """Internal position-aware player grades v1."""
+    grades = _DATA.get("internal_grades_v1")
+    if grades is None or grades.empty:
+        return {"count": 0, "players": []}
+
+    df = grades.copy()
+    if current_only and "is_current_local" in df.columns:
+        df = df[df["is_current_local"].fillna(False)]
+    if position:
+        df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
+    if team:
+        df = df[df["latest_team"].fillna("").astype(str).str.upper() == team.upper()]
+
+    df = df.sort_values("internal_grade_v1", ascending=False).head(limit)
+    players = []
+    for _, row in df.iterrows():
+        players.append({
+            "player_key": nan_to_none(row.get("player_key")),
+            "player_name": nan_to_none(row.get("player_name")),
+            "position": nan_to_none(row.get("position")),
+            "team": nan_to_none(row.get("latest_team")),
+            "internal_grade": nan_to_none(row.get("internal_grade_v1")),
+            "grade_bucket": nan_to_none(row.get("grade_bucket_v1")),
+            "grade_confidence": nan_to_none(row.get("grade_confidence_v1")),
+            "position_group": nan_to_none(row.get("position_group_v1")),
+            "latest_graded_season": nan_to_none(row.get("latest_graded_season_v1")),
+        })
+    return {"count": len(players), "players": players}
+
+
+@app.get("/team-strength")
+def team_strength(limit: int = Query(32, le=32, ge=1)):
+    """Early team strength v0 from local internal grades."""
+    teams = _DATA.get("team_strength")
+    if teams is None or teams.empty:
+        return {"count": 0, "teams": []}
+    rows = teams.sort_values("rank").head(limit)
+    cols = [
+        "rank", "team", "team_strength_v0", "qb_grade", "offense_grade",
+        "defense_grade", "ol_grade", "top30_depth_grade",
+        "avg_availability_risk", "graded_players",
+    ]
+    return {
+        "count": len(rows),
+        "teams": [{c: nan_to_none(row.get(c)) for c in cols} for _, row in rows.iterrows()],
+        "warning": "v0 local-only ranking. Does not yet include live injuries, true 2026 rosters, or coaching changes.",
     }
 
 

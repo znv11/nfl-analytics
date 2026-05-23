@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useFetch } from '../hooks/useFetch'
-import { fetchRankings } from '../api'
+import { fetchInternalRankings, fetchRankings } from '../api'
 import StatusBanner from '../components/StatusBanner'
 import GradeBar from '../components/GradeBar'
 import SurplusChip from '../components/SurplusChip'
@@ -15,14 +15,17 @@ const CONF = ['', 'high', 'medium']
 
 export default function Rankings() {
   const navigate = useNavigate()
+  const [mode, setMode] = useState('internal')
   const [pos, setPos]  = useState('')
   const [side, setSide] = useState('')
   const [team, setTeam] = useState('')
   const [conf, setConf] = useState('')
 
   const { data, loading, error } = useFetch(
-    () => fetchRankings({ position: pos || undefined, side: side || undefined, team: team.trim() || undefined, minConfidence: conf || undefined }),
-    [pos, side, team, conf]
+    () => mode === 'internal'
+      ? fetchInternalRankings({ position: pos || undefined, team: team.trim() || undefined })
+      : fetchRankings({ position: pos || undefined, side: side || undefined, team: team.trim() || undefined, minConfidence: conf || undefined }),
+    [mode, pos, side, team, conf]
   )
 
   const players = data?.players || []
@@ -30,11 +33,22 @@ export default function Rankings() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Value Rankings</h1>
-        <p className="sub">Contract surplus — predicted market value minus cap hit (2024)</p>
+        <h1>{mode === 'internal' ? 'Internal Rankings' : 'Value Rankings'}</h1>
+        <p className="sub">
+          {mode === 'internal'
+            ? 'Position-aware internal grade v1 from local data'
+            : 'Contract surplus — predicted market value minus cap hit (2024)'}
+        </p>
       </div>
 
       <div className="filter-bar">
+        <div className="filter-group">
+          <label>Mode</label>
+          <select value={mode} onChange={e => setMode(e.target.value)}>
+            <option value="internal">Internal Grade</option>
+            <option value="surplus">Contract Value</option>
+          </select>
+        </div>
         <div className="filter-group">
           <label>Position</label>
           <select value={pos} onChange={e => setPos(e.target.value)}>
@@ -42,7 +56,7 @@ export default function Rankings() {
             {POSITIONS.filter(Boolean).map(p => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
-        <div className="filter-group">
+        {mode === 'surplus' && <div className="filter-group">
           <label>Side</label>
           <select value={side} onChange={e => setSide(e.target.value)}>
             <option value="">All</option>
@@ -50,7 +64,7 @@ export default function Rankings() {
             <option value="defense">Defense</option>
             <option value="ol">O-Line</option>
           </select>
-        </div>
+        </div>}
         <div className="filter-group">
           <label>Team</label>
           <input
@@ -61,14 +75,14 @@ export default function Rankings() {
             style={{ width: 80 }}
           />
         </div>
-        <div className="filter-group">
+        {mode === 'surplus' && <div className="filter-group">
           <label>Min Confidence</label>
           <select value={conf} onChange={e => setConf(e.target.value)}>
             <option value="">Any</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
           </select>
-        </div>
+        </div>}
       </div>
 
       {(loading || error || players.length === 0) ? (
@@ -83,9 +97,9 @@ export default function Rankings() {
                   <th>Player</th>
                   <th>Team</th>
                   <th>Pos</th>
-                  <th>PFF Grade</th>
-                  <th>Cap Hit</th>
-                  <th>Surplus</th>
+                  <th>{mode === 'internal' ? 'Internal Grade' : 'PFF Grade'}</th>
+                  {mode === 'surplus' && <th>Cap Hit</th>}
+                  {mode === 'surplus' && <th>Surplus</th>}
                   <th>Confidence</th>
                 </tr>
               </thead>
@@ -100,10 +114,14 @@ export default function Rankings() {
                     </td>
                     <td><TeamBadge team={p.team} /></td>
                     <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
-                    <td><GradeBar grade={p.pff_grade} inline /></td>
-                    <td><span className="mono" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{fmtM(p.cap_hit_m)}</span></td>
-                    <td><SurplusChip value={p.surplus_m} /></td>
-                    <td><ConfidenceBadge tier={p.confidence} /></td>
+                    <td><GradeBar grade={mode === 'internal' ? p.internal_grade : p.pff_grade} inline /></td>
+                    {mode === 'surplus' && <td><span className="mono" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{fmtM(p.cap_hit_m)}</span></td>}
+                    {mode === 'surplus' && <td><SurplusChip value={p.surplus_m} /></td>}
+                    <td>
+                      {mode === 'internal'
+                        ? <span className={`grade-bucket bucket-${p.grade_bucket || 'ungraded'}`}>{p.grade_confidence}</span>
+                        : <ConfidenceBadge tier={p.confidence} />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
