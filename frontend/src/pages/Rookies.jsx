@@ -1,0 +1,96 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { fetchRookies } from '../api'
+import StatusBanner from '../components/StatusBanner'
+import TeamBadge from '../components/TeamBadge'
+import { useFetch } from '../hooks/useFetch'
+
+const POSITIONS = ['', 'QB', 'WR', 'RB', 'TE']
+
+export default function Rookies() {
+  const navigate = useNavigate()
+  const [position, setPosition] = useState('')
+  const [draftYear, setDraftYear] = useState('')
+
+  const { data, loading, error } = useFetch(
+    () => fetchRookies({
+      position: position || undefined,
+      draftYear: draftYear || undefined,
+    }),
+    [position, draftYear]
+  )
+
+  const players = data?.players || []
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1>Rookie Projections</h1>
+        <p className="sub">Projected year 1-3 grade from the rookie model</p>
+      </div>
+
+      <div className="filter-bar">
+        <div className="filter-group">
+          <label>Position</label>
+          <select value={position} onChange={e => setPosition(e.target.value)}>
+            <option value="">All</option>
+            {POSITIONS.filter(Boolean).map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Draft Year</label>
+          <input
+            type="number"
+            min="2000"
+            max="2030"
+            placeholder="Any"
+            value={draftYear}
+            onChange={e => setDraftYear(e.target.value)}
+            style={{ width: 100 }}
+          />
+        </div>
+      </div>
+
+      {(loading || error || players.length === 0) ? (
+        <StatusBanner loading={loading} error={error} empty={!loading && !error && players.length === 0} />
+      ) : (
+        <div className="card" style={{ padding: 0 }}>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Player</th>
+                  <th>Team</th>
+                  <th>Pos</th>
+                  <th>Draft</th>
+                  <th>Pre-Draft</th>
+                  <th>Projection</th>
+                  <th>Stars</th>
+                </tr>
+              </thead>
+              <tbody>
+                {players.map((p, i) => (
+                  <tr key={`${p.player_name}-${i}`}>
+                    <td><span className="rank-num">{i + 1}</span></td>
+                    <td>
+                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}>
+                        {p.player_name}
+                      </span>
+                    </td>
+                    <td><TeamBadge team={p.team} /></td>
+                    <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
+                    <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'}</span></td>
+                    <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? '-'}</span></td>
+                    <td><span className="value-sm">{p.projected_yr1_3_grade?.toFixed?.(1) ?? '-'}</span></td>
+                    <td><span className="mono">{p.recruiting_stars ?? '-'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
