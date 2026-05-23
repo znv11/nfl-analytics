@@ -6,7 +6,7 @@ End-to-end system for evaluating NFL player value, internal grades, rookie proje
 
 - **Surplus value modeling** — predicts what a player is worth on the open market vs. their actual cap hit, for offense, defense, and offensive line separately
 - **Rookie projection** — projects 3-year PFF grade averages using pre-draft signals (combine, college PFF grades, recruiting ranking, draft capital)
-- **Team roster audit** — scores each of the 32 teams against a championship-caliber template across 8 unit grades
+- **Team roster audit** — scores each of the 32 teams against a championship-caliber template across the unit grades available in the local gap model
 - **Internal grades** — position-aware local grade v1 for current and historical players
 - **Availability risk** — historical games-played based availability risk prototype
 - **Player intelligence reports** — single endpoint returns the best available local data for modeled and index-only players
@@ -35,7 +35,7 @@ The older `~70GB` figure was stale/uncorroborated for this machine.
 
 | Source | Coverage | Use |
 |--------|----------|-----|
-| nflverse play-by-play | 1999–2025 | EPA, participation, snap counts |
+| nflverse play-by-play / derived EPA | 1999–2025 in local derived player-season index | EPA, participation, snap counts |
 | PFF grades | 2012–2024 | Offense, defense, OL, passing, coverage, pass rush |
 | PFF NCAA grades | 2010–2024 | Pre-draft college performance |
 | Next Gen Stats | 2016–2024 | Separation, RYOE, CPAE |
@@ -47,7 +47,7 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 
 ## Models
 
-**Model 1 (Offense)** — predicts market value for QB/WR/RB/TE from PFF grade, snap share, age, experience, contract year flag, injury history. Trained on ~12,000 player-seasons.
+**Model 1 (Offense)** — predicts market value for QB/WR/RB/TE from local performance, usage, age/experience, and contract-related features. The checked 2024 ranking output has 560 rows.
 
 **Model 1b (Defense)** — same framework for DL/LB/DB with position-specific grade columns.
 
@@ -108,6 +108,8 @@ models/                    Model outputs and feature matrices (generated, not tr
 data/                      Raw and processed data (not tracked)
 data_sources.yaml          Registry of all sources, join keys, refresh cadence
 ```
+
+The folders above exist on this Mac Mini. Some older training/pipeline claims may still describe the original project intent rather than a freshly re-run pipeline; see `data/reports/session_handoff_2026-05-23.md` and `data/reports/model_suite_v1.md` for current verified outputs.
 
 ## Generated Reports
 
