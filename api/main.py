@@ -72,6 +72,7 @@ def load_data():
         "players":  "data/derived/players_master.csv",
         "seasons":  "data/derived/player_seasons.csv",
         "coverage": "data/derived/data_coverage.csv",
+        "internal_grades": "data/derived/internal_player_grades.csv",
     }
     required = {"off", "def", "ol", "gaps"}
 
@@ -257,6 +258,30 @@ def _data_coverage(player_row) -> dict:
         "has_defense_model_2024", "has_ol_model_2024",
     ]
     return {k: bool(player_row.get(k)) for k in keys if k in player_row.index}
+
+
+def _internal_grade(player_key: str | None = None, player_name: str | None = None) -> dict | None:
+    grades = _DATA.get("internal_grades")
+    if grades is None or grades.empty:
+        return None
+
+    rows = pd.DataFrame()
+    if player_key:
+        rows = grades[grades["player_key"].astype(str) == str(player_key)]
+    if rows.empty and player_name:
+        rows = grades[grades["player_name"].fillna("").astype(str).str.lower() == player_name.lower()]
+    if rows.empty:
+        return None
+
+    row = rows.iloc[0]
+    return row_to_dict(
+        row,
+        [
+            "internal_grade", "grade_bucket", "grade_confidence",
+            "latest_graded_season", "graded_seasons", "latest_season_grade",
+            "latest_position_group",
+        ],
+    )
 
 
 # ── Player lookup ─────────────────────────────────────────────────────────────
@@ -483,6 +508,10 @@ def player_report(name: str):
             "position":     nan_to_none(indexed.get("position")),
             "source":       "player_index",
             "season":       last_season,
+            "internal_grade": _internal_grade(
+                player_key=indexed.get("player_key"),
+                player_name=indexed.get("player_name"),
+            ),
             "contract_value": {
                 "cap_hit_m":       None,
                 "predicted_cap_m": None,
@@ -657,6 +686,9 @@ def player_report(name: str):
 
     # PFF advanced (position-specific)
     pff_advanced = _build_pff_advanced(gsis_id, pos, source)
+    indexed_player = find_player_index(f"gsis:{gsis_id}")
+    if indexed_player is None:
+        indexed_player = find_player_index(player_name)
 
     # Rookie projection
     rk_df   = _DATA.get("rookie", pd.DataFrame())
@@ -678,11 +710,16 @@ def player_report(name: str):
         }
 
     return {
+        "player_key":  nan_to_none(indexed_player.get("player_key")) if indexed_player is not None else None,
         "player_name": player_name,
         "team":        team,
         "position":    pos,
         "source":      source,
         "season":      2024,
+        "internal_grade": _internal_grade(
+            player_key=indexed_player.get("player_key") if indexed_player is not None else None,
+            player_name=player_name,
+        ),
         "contract_value": {
             "cap_hit_m":      cap_hit,
             "predicted_cap_m": predicted,

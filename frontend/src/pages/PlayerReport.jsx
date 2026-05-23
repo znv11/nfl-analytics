@@ -14,6 +14,29 @@ import CollegeCard from '../components/player/CollegeCard'
 import ContractStructureCard from '../components/player/ContractStructureCard'
 import RookieProjectionCard from '../components/player/RookieProjectionCard'
 
+function InternalGradeCard({ grade }) {
+  if (!grade) return null
+
+  return (
+    <div className="card internal-grade-card">
+      <div className="card-header">
+        <span className="card-title">Internal Grade v0</span>
+        <span className={`grade-bucket bucket-${grade.grade_bucket || 'ungraded'}`}>
+          {grade.grade_bucket || 'ungraded'}
+        </span>
+      </div>
+      <div className="internal-grade-main">
+        <span className="internal-grade-score">{grade.internal_grade ?? '-'}</span>
+        <div className="internal-grade-meta">
+          <span>{grade.grade_confidence || 'low'} confidence</span>
+          <span>{grade.graded_seasons ?? 0} graded seasons</span>
+          <span>latest {grade.latest_graded_season || '-'}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function DataCoverageCard({ data }) {
   if (!data?.data_coverage && !data?.seasons?.length) return null
 
@@ -82,6 +105,7 @@ export default function PlayerReport() {
   return (
     <div className="page-container">
       <PlayerHero data={data} />
+      <InternalGradeCard grade={data.internal_grade} />
       <DataCoverageCard data={data} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />

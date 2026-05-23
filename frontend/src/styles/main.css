@@ -298,6 +298,28 @@ h3 { font-size: 1rem; font-weight: 600; }
   text-transform: capitalize;
 }
 .compact-history table { font-size: 0.82rem; }
+.internal-grade-card { border-color: rgba(61,142,248,0.35); }
+.internal-grade-main { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.internal-grade-score {
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 2.6rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.internal-grade-meta { display: flex; gap: 10px; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.84rem; }
+.grade-bucket {
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.bucket-elite { color: var(--grade-elite); background: rgba(34,197,94,0.10); }
+.bucket-strong { color: var(--grade-good); background: rgba(134,239,172,0.08); }
+.bucket-starter { color: var(--grade-mid); background: rgba(245,158,11,0.10); }
+.bucket-depth, .bucket-risk, .bucket-ungraded { color: var(--text-secondary); background: var(--bg-elevated); }
 
 /* === 9. TABLES === */
 .table-wrap { overflow-x: auto; }
