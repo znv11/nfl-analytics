@@ -1,25 +1,37 @@
 # NFL Player Analytics Platform
 
-End-to-end system for evaluating NFL player value relative to salary cap. Ingests data from 15 sources, trains XGBoost surplus value models, and serves results through a REST API and React frontend.
+End-to-end system for evaluating NFL player value, internal grades, rookie projections, availability risk, and team strength from local NFL datasets. Serves results through a FastAPI backend and React frontend.
 
 ## What It Does
 
 - **Surplus value modeling** — predicts what a player is worth on the open market vs. their actual cap hit, for offense, defense, and offensive line separately
 - **Rookie projection** — projects 3-year PFF grade averages using pre-draft signals (combine, college PFF grades, recruiting ranking, draft capital)
 - **Team roster audit** — scores each of the 32 teams against a championship-caliber template across 8 unit grades
-- **Player intelligence reports** — single endpoint returns PFF grades, NGS tracking stats, aging curve projection, scheme fit scores, contract structure, injury history, and college profile for any player
+- **Internal grades** — position-aware local grade v1 for current and historical players
+- **Availability risk** — historical games-played based availability risk prototype
+- **Player intelligence reports** — single endpoint returns the best available local data for modeled and index-only players
 
 ## Stack
 
 - **Data**: nflverse, Pro Football Focus, Next Gen Stats, Over the Cap, 538 ELO, college football APIs, Pro Football Reference
 - **Pipeline**: Python (pandas, nfl-data-py), 16-step orchestrated ingestion → master dataset build → feature engineering → model training
-- **Models**: XGBoost (3 surplus value models + 1 rookie projection model), trained on 2012–2024 player-seasons
-- **API**: FastAPI with fuzzy player name matching (rapidfuzz)
+- **Models**: XGBoost surplus models, rookie projection model, internal grade v1, availability risk v0, team strength v0
+- **API**: FastAPI with local player index search and fuzzy fallback matching
 - **Frontend**: React + Vite
 
 ## Data
 
-15 sources, ~70GB locally (not tracked in git):
+Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
+
+- Project total: ~27GB
+- `data/`: ~27GB, 21,492 files
+- `models/`: ~15MB, 38 files
+- Player index: 15,101 players
+- Player-season index: 60,856 rows
+- Internal grade v1: 6,301 players
+- Availability risk v0: 15,016 players
+
+The older `~70GB` figure was stale/uncorroborated for this machine.
 
 | Source | Coverage | Use |
 |--------|----------|-----|
@@ -31,6 +43,8 @@ End-to-end system for evaluating NFL player value relative to salary cap. Ingest
 | College Football API | 2010–2024 | PPA, usage, recruiting ratings |
 | 538 ELO | 2000–2024 | Opponent quality |
 
+Known current gap: the local app is not fully 2026-season current yet. Public checks found 2026 schedule, draft picks, combine, and depth charts available, but public 2026 weekly rosters, injuries, snap counts, and seasonal stats were not ready from the checked nflverse paths.
+
 ## Models
 
 **Model 1 (Offense)** — predicts market value for QB/WR/RB/TE from PFF grade, snap share, age, experience, contract year flag, injury history. Trained on ~12,000 player-seasons.
@@ -41,10 +55,19 @@ End-to-end system for evaluating NFL player value relative to salary cap. Ingest
 
 **Model 4 (Rookie Projection)** — predicts years 1–3 average PFF grade from draft position, pre-draft PFF grade, recruiting stars, college PPA, combine measurables. Covers QB/WR/RB/TE.
 
+**Internal Grade v1** — position-specific local scoring using available PFF grade, EPA percentile, and availability.
+
+**Availability Risk v0** — games-history based availability prototype. This does not use private medical assumptions.
+
+**Team Strength v0** — early team ranking from local internal player grades and availability. Does not yet include live 2026 rosters, injuries, or coaching changes.
+
 ## API Endpoints
 
 ```
 GET /player/{name}     Full player report — fuzzy name match, works with partial names
+GET /players/search    Player autocomplete/search from local player index
+GET /internal-rankings Internal grade v1 rankings
+GET /team-strength     Early team strength v0 rankings
 GET /rankings          Surplus value rankings — filter by position, team, side, confidence
 GET /team/{abbr}       Team roster audit vs championship template
 GET /rookies           Rookie projections — filter by position, draft year
@@ -55,7 +78,7 @@ GET /health            Data load status
 Run locally:
 ```bash
 pip install -r requirements.txt
-uvicorn api.main:app --reload       # API on :8000
+python3 -m uvicorn api.main:app --reload       # API on :8000
 cd frontend && npm install && npm run dev   # Frontend on :5173
 ```
 
@@ -85,3 +108,13 @@ models/                    Model outputs and feature matrices (generated, not tr
 data/                      Raw and processed data (not tracked)
 data_sources.yaml          Registry of all sources, join keys, refresh cadence
 ```
+
+## Generated Reports
+
+Useful local reports live under `data/reports/`:
+
+- `data_audit.md`
+- `internal_model_viability.md`
+- `model_suite_v1.md`
+- `external_data_probe_2026.md`
+- `session_handoff_2026-05-23.md`
