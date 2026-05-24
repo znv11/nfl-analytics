@@ -17,13 +17,13 @@ export default function Rookies() {
     () => fetchRookies({
       position: position || undefined,
       draftYear: /^\d+$/.test(draftYear) ? draftYear : undefined,
-      mode: draftYear === 'historical' ? 'historical' : undefined,
     }),
     [position, draftYear]
   )
 
   const players = data?.players || []
   const historicalYears = (data?.available_draft_years?.length ? data.available_draft_years : FALLBACK_HISTORICAL_YEARS).map(String)
+  const draftClassYears = ['2026', '2025', ...historicalYears.filter(year => year !== '2025' && year !== '2026')]
   const isProspectBoard = data?.source === 'draft_class_2026'
   const isCurrentRookieContext = data?.source === 'players_preview_2026'
 
@@ -33,22 +33,19 @@ export default function Rookies() {
         <h1>Draft Class</h1>
         <p className="sub">
           {data?.source === 'draft_class_2026'
-            ? '2026 draft class/prospect board from local preview files. Pick/team order is candidate context, not final roster truth.'
+            ? '2026 draft prospects from local preview files. Team and pick fields are candidate context until the real draft/rosters are final.'
             : data?.source === 'players_preview_2026'
-              ? '2025 rookie class in 2026 season context. Model scores are not available for the full class yet.'
-            : 'Projected year 1-3 grade from the rookie model'}
+              ? '2025 draft class shown in 2026 season roster context. Some players are preview-only until official roster data catches up.'
+              : 'Historical draft classes use the local rookie model, including projected year 1-3 grade where modeled.'}
         </p>
       </div>
 
       <div className="filter-bar">
         <div className="filter-group">
-          <label>View</label>
+          <label>Draft Class</label>
           <select value={draftYear} onChange={e => setDraftYear(e.target.value)}>
-            <option value="2026">2026 Prospects</option>
-            <option value="2025">2025 Rookies</option>
-            <option value="historical">Historical Model: All</option>
-            {historicalYears.map(year => (
-              <option key={year} value={year}>{year} Model</option>
+            {draftClassYears.map(year => (
+              <option key={year} value={year}>{year} Draft Class</option>
             ))}
           </select>
         </div>

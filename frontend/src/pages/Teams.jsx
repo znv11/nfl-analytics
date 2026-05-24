@@ -20,17 +20,17 @@ export default function Teams() {
         <h1>League Overview</h1>
         <p className="sub">
           {isPreview
-            ? '2026 preview roster coverage. This is not a win projection yet.'
-            : 'Teams ranked by proximity to championship template — higher is closer (2024)'}
+            ? '2026 season strength blends preview rosters, internal player grades, rookie context, availability, and validation penalties. It is not a win-total projection yet.'
+            : '2024 season ranks teams against the championship-template model. Higher scores mean closer to the template.'}
         </p>
       </div>
 
       <div className="filter-bar">
         <div className="filter-group">
-          <label>Season View</label>
+          <label>Season</label>
           <select value={season} onChange={e => setSeason(e.target.value)}>
-            <option value="2026">2026 Preview</option>
-            <option value="2024">2024 Model</option>
+            <option value="2026">2026 Season</option>
+            <option value="2024">2024 Season</option>
           </select>
         </div>
       </div>

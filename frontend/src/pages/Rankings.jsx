@@ -36,8 +36,8 @@ export default function Rankings() {
         <h1>{mode === 'internal' ? 'Internal Rankings' : 'Value Rankings'}</h1>
         <p className="sub">
           {mode === 'internal'
-            ? 'Position-aware internal grade v1 from local data'
-            : 'Contract surplus — predicted market value minus cap hit (2024)'}
+            ? 'Internal Grade v1 combines local performance, position context, and availability into one player score. Confidence reflects data coverage.'
+            : 'Contract Value uses the 2024 surplus model: predicted market value minus cap hit, with confidence tied to snaps and data coverage.'}
         </p>
       </div>
 
