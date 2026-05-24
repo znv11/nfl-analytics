@@ -11,6 +11,7 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 - **Team roster audit** — scores each of the 32 teams against a championship-caliber template across the unit grades available in the local gap model
 - **Internal grades** — position-aware local grade v1 for current and historical players
 - **Availability risk** — historical games-played based availability risk prototype
+- **2026 preview index** — additive search/profile layer for current rookies, depth-chart players, free agents, and UDFAs without mutating the trusted player index
 - **Player intelligence reports** — single endpoint returns the best available local data for modeled and index-only players
 
 ## Stack
@@ -32,6 +33,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Player-season index: 60,856 rows
 - Internal grade v1: 6,301 players
 - Availability risk v0: 15,016 players
+- 2026 preview player index: 15,854 rows, including 753 preview-only players
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
 
@@ -63,6 +65,8 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 
 **Team Strength v0** — early team ranking from local internal player grades and availability. Does not yet include live 2026 rosters, injuries, or coaching changes.
 
+**2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, and validation needs. It does not overwrite `players_master.csv`.
+
 ## API Endpoints
 
 ```
@@ -91,6 +95,7 @@ scripts/
   pipeline.py              Orchestrates all 16 pipeline steps
   pull_*.py                Data ingestion (nflverse, PFF, college, contracts, external)
   build_*.py               Master dataset construction (v3 → v4 → v5)
+  build_2026_preview_index.py  Additive 2026 preview search/profile index
   train_model*.py          Model training
   player_report.py         Player intelligence report generator
   team_audit.py            Team roster gap analysis
@@ -121,4 +126,5 @@ Useful local reports live under `data/reports/`:
 - `internal_model_viability.md`
 - `model_suite_v1.md`
 - `external_data_probe_2026.md`
+- `players_preview_2026_report.md`
 - `session_handoff_2026-05-23.md`

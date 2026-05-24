@@ -105,7 +105,13 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
                   {player.position || 'UNK'} - {player.team || 'FA'} - {player.first_season || '-'}-{player.last_season || '-'}
                 </span>
               </span>
-              {player.is_current && <span className="suggestion-current">Current</span>}
+              {player.preview_status?.includes('preview_only') ? (
+                <span className="suggestion-preview">Preview</span>
+              ) : player.preview_status?.includes('rookie') ? (
+                <span className="suggestion-preview">Rookie</span>
+              ) : player.is_current ? (
+                <span className="suggestion-current">Current</span>
+              ) : null}
             </button>
           ))}
         </div>

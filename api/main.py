@@ -76,6 +76,7 @@ def load_data():
         "internal_grades_v1": "data/derived/internal_player_grades_v1.csv",
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "team_strength": "data/derived/team_strength_v0.csv",
+        "players_preview_2026": "data/derived/players_preview_2026.csv",
     }
     required = {"off", "def", "ol", "gaps"}
 
@@ -151,6 +152,19 @@ def nan_to_none(val):
     return val
 
 
+def truthy(val) -> bool:
+    if val is None:
+        return False
+    try:
+        if pd.isna(val):
+            return False
+    except (TypeError, ValueError):
+        pass
+    if isinstance(val, str):
+        return val.strip().lower() in {"true", "1", "yes", "y"}
+    return bool(val)
+
+
 def safe_get(row, key, default=None):
     """Get a value from a Series/dict, returning None if missing or NaN."""
     try:
@@ -189,6 +203,23 @@ def _player_identity(row) -> dict:
         "last_season":  nan_to_none(row.get("last_season")),
         "is_current":   nan_to_none(row.get("is_current_local")),
         "sources":      nan_to_none(row.get("sources")),
+    }
+
+
+def _preview_identity(row) -> dict:
+    """Return public identity fields for the 2026 preview search layer."""
+    return {
+        "player_key": nan_to_none(row.get("player_key")),
+        "player_name": nan_to_none(row.get("player_name")),
+        "position": nan_to_none(row.get("position")),
+        "team": nan_to_none(row.get("preview_team") or row.get("team")),
+        "first_season": nan_to_none(row.get("first_season")),
+        "last_season": nan_to_none(row.get("last_season")),
+        "is_current": truthy(row.get("is_current_local")) or truthy(row.get("has_depth_chart_2026")),
+        "sources": nan_to_none(row.get("preview_sources")),
+        "preview_status": nan_to_none(row.get("preview_status")),
+        "preview_confidence": nan_to_none(row.get("preview_confidence")),
+        "needs_validation": truthy(row.get("needs_validation")),
     }
 
 
@@ -234,6 +265,87 @@ def find_player_index(query: str):
         return None
     _, _, idx = match
     return players.iloc[idx]
+
+
+def find_preview_player(query: str):
+    """Fuzzy search the additive 2026 preview player index."""
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = preview[preview["player_key"].astype(str) == q]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    q_lower = q.lower()
+    exact = preview[preview["player_name"].fillna("").astype(str).str.lower() == q_lower]
+    if not exact.empty:
+        return exact.sort_values(
+            ["has_depth_chart_2026", "is_current_rookie", "is_current_local", "last_season"],
+            ascending=[False, False, False, False],
+            na_position="last",
+        ).iloc[0]
+
+    search = preview["search_text"].fillna("").astype(str)
+    contains = preview[search.str.contains(q_lower, case=False, regex=False)]
+    if not contains.empty:
+        return contains.sort_values(
+            ["has_depth_chart_2026", "is_current_rookie", "is_current_local", "last_season", "player_name"],
+            ascending=[False, False, False, False, True],
+            na_position="last",
+        ).iloc[0]
+
+    matches = process.extract(q_lower, search.tolist(), scorer=fuzz.token_sort_ratio, limit=1, score_cutoff=55)
+    if not matches:
+        return None
+    _, _, idx = matches[0]
+    return preview.iloc[idx]
+
+
+def _preview_details(row) -> dict:
+    return {
+        "version": "2026-preview",
+        "preview_status": nan_to_none(row.get("preview_status")),
+        "preview_confidence": nan_to_none(row.get("preview_confidence")),
+        "preview_team": nan_to_none(row.get("preview_team") or row.get("team")),
+        "latest_local_team": nan_to_none(row.get("latest_local_team")),
+        "is_in_players_master": truthy(row.get("is_in_players_master")),
+        "is_current_rookie": truthy(row.get("is_current_rookie")),
+        "has_depth_chart_2026": truthy(row.get("has_depth_chart_2026")),
+        "has_roster_movement_2026": truthy(row.get("has_roster_movement_2026")),
+        "team_conflict_2026": truthy(row.get("team_conflict_2026")),
+        "needs_validation": truthy(row.get("needs_validation")),
+        "preview_sources": nan_to_none(row.get("preview_sources")),
+        "draft_year": nan_to_none(row.get("draft_year")),
+        "draft_round": nan_to_none(row.get("draft_round")),
+        "draft_pick": nan_to_none(row.get("draft_pick")),
+        "college": nan_to_none(row.get("college")),
+        "warning": "Preview/current-context row. Not merged into trusted player index.",
+    }
+
+
+def _preview_details_for_player(player_key: str | None = None, player_name: str | None = None) -> dict | None:
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty:
+        return None
+    rows = pd.DataFrame()
+    if player_key and "player_key" in preview.columns:
+        rows = preview[preview["player_key"].astype(str) == str(player_key)]
+    if rows.empty and player_key and "matched_player_key" in preview.columns:
+        rows = preview[preview["matched_player_key"].astype(str) == str(player_key)]
+    if rows.empty and player_name:
+        rows = preview[preview["player_name"].fillna("").astype(str).str.lower() == player_name.lower()]
+    if rows.empty:
+        return None
+    row = rows.iloc[0]
+    status = str(row.get("preview_status") or "")
+    if status == "known_local" and not any(
+        truthy(row.get(flag))
+        for flag in ["is_current_rookie", "has_depth_chart_2026", "has_roster_movement_2026", "team_conflict_2026"]
+    ):
+        return None
+    return _preview_details(row)
 
 
 def _player_seasons(player_key: str) -> list[dict]:
@@ -464,7 +576,8 @@ def player_search(
     limit: int = Query(8, ge=1, le=25),
 ):
     """Autocomplete/search across the local all-player index."""
-    players = _DATA.get("players")
+    preview = _DATA.get("players_preview_2026")
+    players = preview if preview is not None and not preview.empty else _DATA.get("players")
     if players is None or players.empty:
         return {"query": q, "count": 0, "players": []}
 
@@ -487,7 +600,10 @@ def player_search(
                 na_position="last",
             ).head(limit)
 
-    result = [_player_identity(row) for _, row in rows.head(limit).iterrows()]
+    if "preview_status" in players.columns:
+        result = [_preview_identity(row) for _, row in rows.head(limit).iterrows()]
+    else:
+        result = [_player_identity(row) for _, row in rows.head(limit).iterrows()]
     return {"query": q, "count": len(result), "players": result}
 
 
@@ -496,13 +612,22 @@ def player_profile(player_key: str):
     """Canonical player profile from the local index."""
     row = find_player_index(player_key)
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Player not found: '{player_key}'")
+        preview = find_preview_player(player_key)
+        if preview is None:
+            raise HTTPException(status_code=404, detail=f"Player not found: '{player_key}'")
+        return {
+            **_preview_identity(preview),
+            "data_coverage": {},
+            "seasons": [],
+            "preview_details": _preview_details(preview),
+        }
     key = row["player_key"]
     return {
         **_player_identity(row),
         "aliases": nan_to_none(row.get("aliases")),
         "data_coverage": _data_coverage(row),
         "seasons": _player_seasons(key),
+        "preview_details": _preview_details_for_player(key, row.get("player_name")),
     }
 
 
@@ -528,10 +653,44 @@ def player_report(name: str):
     if row is None:
         indexed = find_player_index(name)
         if indexed is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
-            )
+            preview = find_preview_player(name)
+            if preview is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
+                )
+            return {
+                "player_key": nan_to_none(preview.get("player_key")),
+                "player_name": nan_to_none(preview.get("player_name")),
+                "team": nan_to_none(preview.get("preview_team") or preview.get("team")),
+                "position": nan_to_none(preview.get("position")),
+                "source": "preview_2026",
+                "season": 2026,
+                "internal_grade": None,
+                "availability_risk": None,
+                "contract_value": {
+                    "cap_hit_m": None,
+                    "predicted_cap_m": None,
+                    "surplus_m": None,
+                    "confidence_tier": "Preview only",
+                    "snap_cred": None,
+                    "total_snaps": None,
+                    "years_exp": None,
+                },
+                "performance": {},
+                "pff_advanced": {},
+                "ngs_tracking": {},
+                "ol_blocking": {},
+                "scheme_fit": {},
+                "recruiting": {},
+                "college": {"college": nan_to_none(preview.get("college"))} if preview.get("college") else {},
+                "injury_risk": {},
+                "contract_structure": {},
+                "rookie_projection": None,
+                "data_coverage": {},
+                "seasons": [],
+                "preview_details": _preview_details(preview),
+            }
         seasons = _player_seasons(indexed["player_key"])
         years_exp = None
         first_season = nan_to_none(indexed.get("first_season"))
@@ -574,6 +733,7 @@ def player_report(name: str):
             "rookie_projection":   None,
             "data_coverage":       _data_coverage(indexed),
             "seasons":             seasons,
+            "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
         }
 
     # Core fields by source
@@ -787,6 +947,10 @@ def player_report(name: str):
         "injury_risk":       injury,
         "contract_structure": contract,
         "rookie_projection": rookie_projection,
+        "preview_details": _preview_details_for_player(
+            indexed_player.get("player_key") if indexed_player is not None else None,
+            player_name,
+        ),
     }
 
 

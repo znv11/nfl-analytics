@@ -115,6 +115,48 @@ function DataCoverageCard({ data }) {
   )
 }
 
+function PreviewDetailsCard({ details }) {
+  if (!details) return null
+  const flags = [
+    details.is_current_rookie && 'current rookie class',
+    details.has_depth_chart_2026 && '2026 depth chart',
+    details.has_roster_movement_2026 && 'roster movement',
+    details.team_conflict_2026 && 'team conflict',
+    details.needs_validation && 'needs validation',
+  ].filter(Boolean)
+
+  return (
+    <div className="card preview-card">
+      <div className="card-header">
+        <span className="card-title">2026 Preview Context</span>
+        <span className="text-muted">{details.preview_confidence || 'low'} confidence</span>
+      </div>
+      <div className="coverage-tags">
+        {flags.map(flag => <span key={flag}>{flag}</span>)}
+      </div>
+      <div className="preview-grid">
+        <div>
+          <span className="label">Preview Team</span>
+          <span className="value-sm">{details.preview_team || '-'}</span>
+        </div>
+        <div>
+          <span className="label">Draft</span>
+          <span className="value-sm">
+            {details.draft_year ? `${details.draft_year} / R${details.draft_round || '-'} / P${details.draft_pick || '-'}` : '-'}
+          </span>
+        </div>
+        <div>
+          <span className="label">College</span>
+          <span className="value-sm">{details.college || '-'}</span>
+        </div>
+      </div>
+      <div className="preview-sources">
+        {(details.preview_sources || '').split('|').filter(Boolean).join(' / ')}
+      </div>
+    </div>
+  )
+}
+
 export default function PlayerReport() {
   const { name } = useParams()
   const { data, loading, error } = useFetch(() => fetchPlayer(name), [name])
@@ -130,6 +172,7 @@ export default function PlayerReport() {
   return (
     <div className="page-container">
       <PlayerHero data={data} />
+      <PreviewDetailsCard details={data.preview_details} />
       <InternalGradeCard grade={data.internal_grade} />
       <AvailabilityRiskCard risk={data.availability_risk} />
       <DataCoverageCard data={data} />

@@ -18,6 +18,11 @@ export default function PlayerHero({ data }) {
               {Math.round(cv.years_exp)} yr exp
             </span>
           )}
+          {data.preview_details && (
+            <span className={`preview-chip ${data.preview_details.needs_validation ? 'preview-chip-warn' : ''}`}>
+              {data.preview_details.preview_status?.replaceAll('_', ' ') || '2026 preview'}
+            </span>
+          )}
         </div>
       </div>
       <div className="player-hero-right">
