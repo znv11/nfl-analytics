@@ -114,8 +114,13 @@ def main() -> None:
         raise AssertionError("2024 draft model view should return only 2024 rows")
 
     team_2026 = assert_ok(client, "/team/NE?season=2026")
-    if team_2026.get("source") != "players_preview_2026" or team_2026.get("season") != 2026:
+    if team_2026.get("source") not in {"players_preview_2026", "team_strength_2026_v1"} or team_2026.get("season") != 2026:
         raise AssertionError(f"2026 team page should stay in preview mode; got {team_2026.get('source')} {team_2026.get('season')}")
+    if team_2026.get("source") == "team_strength_2026_v1" and team_2026.get("team_strength_2026_v1") is None:
+        raise AssertionError("2026 team strength source should include team_strength_2026_v1")
+    teams_2026 = assert_ok(client, "/teams?season=2026")
+    if teams_2026.get("source") == "team_strength_2026_v1" and len(teams_2026.get("teams", [])) != 32:
+        raise AssertionError("2026 team strength list should include exactly 32 teams")
     team_2024 = assert_ok(client, "/team/NE?season=2024")
     if team_2024.get("season") != 2024:
         raise AssertionError("2024 team page should still expose the 2024 model")

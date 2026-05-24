@@ -111,6 +111,7 @@ def load_data():
         "internal_grades_v1": "data/derived/internal_player_grades_v1.csv",
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "team_strength": "data/derived/team_strength_v0.csv",
+        "team_strength_2026": "data/derived/team_strength_2026_v1.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
         "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
     }
@@ -171,6 +172,24 @@ OL_POSITIONS = {"G", "T", "C", "OT", "OG"}
 VALID_POSITIONS = OFFENSE_POSITIONS | DEFENSE_POSITIONS | OL_POSITIONS
 VALID_SIDES = {"offense", "defense", "ol"}
 VALID_CONFIDENCE = {"high", "medium", "low"}
+TEAM_CODE_ALIASES = {
+    "ARZ": "ARI",
+    "BLT": "BAL",
+    "CLV": "CLE",
+    "GNB": "GB",
+    "HST": "HOU",
+    "KAN": "KC",
+    "LVR": "LV",
+    "OAK": "LV",
+    "NWE": "NE",
+    "NOR": "NO",
+    "SD": "LAC",
+    "SDG": "LAC",
+    "SL": "LA",
+    "STL": "LA",
+    "SFO": "SF",
+    "TAM": "TB",
+}
 FIRST_NAME_ALIASES = {
     "josh": "joshua",
     "mike": "michael",
@@ -245,6 +264,18 @@ def _query_variants(query: str) -> list[str]:
     if len(parts) >= 2 and parts[0] in FIRST_NAME_ALIASES:
         variants.append(" ".join([FIRST_NAME_ALIASES[parts[0]], *parts[1:]]))
     return list(dict.fromkeys(variants))
+
+
+def canonical_team_code(team) -> str | None:
+    if team is None:
+        return None
+    try:
+        if pd.isna(team):
+            return None
+    except (TypeError, ValueError):
+        pass
+    code = str(team).upper().strip()
+    return TEAM_CODE_ALIASES.get(code, code)
 
 
 def row_to_dict(row, cols):
@@ -1626,7 +1657,9 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
         preview = _DATA.get("players_preview_2026")
         if preview is None or preview.empty:
             raise HTTPException(status_code=503, detail="2026 preview data not loaded")
-        df = preview[preview["preview_team"].astype(str).str.upper() == team].copy()
+        all_preview = preview.copy()
+        all_preview["_preview_team_canon"] = all_preview["preview_team"].map(canonical_team_code)
+        df = all_preview[all_preview["_preview_team_canon"] == team].copy()
         evidence = (
             df["has_depth_chart_2026"].fillna(False)
             | df["is_current_rookie"].fillna(False)
@@ -1645,6 +1678,10 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
             float(df["high_conf_bool"].sum() + df["medium_conf_bool"].sum() * 0.35 + df["is_rookie_bool"].sum() * 0.25 - df["needs_validation_bool"].sum() * 0.15),
             1,
         )
+        model = _DATA.get("team_strength_2026")
+        model_row = pd.DataFrame()
+        if model is not None and not model.empty:
+            model_row = model[model["team"].astype(str).str.upper() == team]
 
         def preview_player_rows(frame, limit=40):
             out = []
@@ -1673,9 +1710,17 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
         return {
             "team": team,
             "season": 2026,
-            "source": "players_preview_2026",
-            "warning": "2026 preview roster/depth/rookie coverage. This is not yet a team-strength or win model.",
+            "source": "team_strength_2026_v1" if not model_row.empty else "players_preview_2026",
+            "warning": "2026 preview roster/depth/rookie context. Team strength v1 is a model score, not a win-total or Super Bowl probability.",
             "preview_strength_score": score,
+            "team_strength_2026_v1": nan_to_none(model_row.iloc[0].get("team_strength_2026_v1")) if not model_row.empty else None,
+            "league_rank": nan_to_none(model_row.iloc[0].get("rank")) if not model_row.empty else None,
+            "league_total": int(len(model)) if model is not None and not model.empty else None,
+            "model_components": row_to_dict(model_row.iloc[0], [
+                "raw_strength_2026_v1", "qb_score", "skill_score", "ol_score",
+                "dl_score", "lb_score", "db_score", "st_score",
+                "top30_depth_score", "confidence_penalty", "validation_rate",
+            ]) if not model_row.empty else {},
             "counts": {
                 "players": int(len(df)),
                 "high_confidence": int(df["high_conf_bool"].sum()),
@@ -2087,6 +2132,7 @@ def list_teams(season: int = Query(2026, description="2026 preview or 2024 model
         if preview is None or preview.empty:
             return {"teams": [], "warning": "2026 preview index not loaded"}
         df = preview[preview["preview_team"].notna()].copy()
+        df["preview_team"] = df["preview_team"].map(canonical_team_code)
         has_2026_evidence = (
             df["has_depth_chart_2026"].fillna(False)
             | df["is_current_rookie"].fillna(False)
@@ -2116,12 +2162,37 @@ def list_teams(season: int = Query(2026, description="2026 preview or 2024 model
             + grouped["rookies"] * 0.25
             - grouped["needs_validation"] * 0.15
         ).round(1)
-        grouped = grouped.sort_values("preview_strength_score", ascending=False).reset_index(drop=True)
-        grouped["rank"] = grouped.index + 1
+        model = _DATA.get("team_strength_2026")
+        source = "players_preview_2026"
+        warning = "Preview roster coverage score, not a win projection. Uses current preview/depth/rookie data only."
+        if model is not None and not model.empty:
+            model_cols = [
+                "team", "rank", "team_strength_2026_v1", "raw_strength_2026_v1",
+                "qb_score", "skill_score", "ol_score", "dl_score", "lb_score",
+                "db_score", "st_score", "top30_depth_score", "confidence_penalty",
+                "validation_rate", "graded_players",
+            ]
+            grouped = grouped.merge(
+                model[[c for c in model_cols if c in model.columns]],
+                on="team",
+                how="left",
+                suffixes=("", "_model"),
+            )
+            grouped = grouped.sort_values(
+                ["team_strength_2026_v1", "preview_strength_score"],
+                ascending=[False, False],
+                na_position="last",
+            ).reset_index(drop=True)
+            grouped["rank"] = grouped.index + 1
+            source = "team_strength_2026_v1"
+            warning = "Team strength v1 uses 2026 preview roster/depth/rookie context plus internal grades where matched. It is not yet a win-total or Super Bowl probability model."
+        else:
+            grouped = grouped.sort_values("preview_strength_score", ascending=False).reset_index(drop=True)
+            grouped["rank"] = grouped.index + 1
         return {
             "season": 2026,
-            "source": "players_preview_2026",
-            "warning": "Preview roster coverage score, not a win projection. Uses current preview/depth/rookie data only.",
+            "source": source,
+            "warning": warning,
             "teams": [
                 {k: nan_to_none(v) for k, v in row.items()}
                 for row in grouped.to_dict(orient="records")

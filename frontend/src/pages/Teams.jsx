@@ -11,7 +11,7 @@ export default function Teams() {
   const teams = data?.teams || []
 
   const isPreview = Number(data?.season || season) === 2026
-  const scoreKey = isPreview ? 'preview_strength_score' : 'total_gap_score'
+  const scoreKey = isPreview && data?.source === 'team_strength_2026_v1' ? 'team_strength_2026_v1' : isPreview ? 'preview_strength_score' : 'total_gap_score'
   const maxAbs = teams.length ? Math.max(...teams.map(t => Math.abs(t[scoreKey] || 0)), 1) : 1
 
   return (
@@ -45,7 +45,7 @@ export default function Teams() {
                 <tr>
                   <th>Rank</th>
                   <th>Team</th>
-                  <th>{isPreview ? 'Preview Score' : 'Gap Score'}</th>
+                  <th>{isPreview && data?.source === 'team_strength_2026_v1' ? 'Strength' : isPreview ? 'Preview Score' : 'Gap Score'}</th>
                   {isPreview && <th>Players</th>}
                   {isPreview && <th>Rookies</th>}
                   {isPreview && <th>Needs Validation</th>}

@@ -134,6 +134,74 @@ export default function TeamDetail() {
     )
   }
 
+  if (data.source === 'team_strength_2026_v1') {
+    const {
+      team,
+      season,
+      team_strength_2026_v1,
+      preview_strength_score,
+      league_rank,
+      league_total,
+      counts = {},
+      model_components = {},
+      roster_preview = [],
+      rookies = [],
+      needs_validation = [],
+      warning,
+    } = data
+    return (
+      <div className="page-container">
+        <div className="player-hero" style={{ marginBottom: 16 }}>
+          <div>
+            <div className="player-hero-name">{team}</div>
+            <div className="player-hero-meta">
+              <span className="side-chip">{season} Strength v1</span>
+              <span>{warning}</span>
+            </div>
+          </div>
+          <div className="player-hero-right">
+            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>League Rank</span>
+            <div className="rank-banner">
+              <span className="rank-num-lg">#{league_rank}</span>
+              <span className="rank-of">of {league_total}</span>
+            </div>
+            <span className="gap-val pos" style={{ fontSize: '1.1rem' }}>{Number(team_strength_2026_v1 || 0).toFixed(1)} strength</span>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title">Model Components</span>
+            <span className="text-muted">preview coverage {Number(preview_strength_score || 0).toFixed(1)}</span>
+          </div>
+          <div className="card-grid card-grid-3">
+            <div className="card-field"><span className="label">QB</span><span className="value-lg">{model_components.qb_score ?? '-'}</span></div>
+            <div className="card-field"><span className="label">Skill</span><span className="value-lg">{model_components.skill_score ?? '-'}</span></div>
+            <div className="card-field"><span className="label">OL</span><span className="value-lg">{model_components.ol_score ?? '-'}</span></div>
+            <div className="card-field"><span className="label">DL</span><span className="value-lg">{model_components.dl_score ?? '-'}</span></div>
+            <div className="card-field"><span className="label">LB</span><span className="value-lg">{model_components.lb_score ?? '-'}</span></div>
+            <div className="card-field"><span className="label">DB</span><span className="value-lg">{model_components.db_score ?? '-'}</span></div>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title">2026 Roster Coverage</span>
+          </div>
+          <div className="card-grid card-grid-3">
+            <div className="card-field"><span className="label">Players</span><span className="value-lg">{counts.players ?? 0}</span></div>
+            <div className="card-field"><span className="label">Rookies</span><span className="value-lg">{counts.rookies ?? 0}</span></div>
+            <div className="card-field"><span className="label">Needs Validation</span><span className="value-lg">{counts.needs_validation ?? 0}</span></div>
+          </div>
+        </div>
+
+        {rookies.length > 0 && <PreviewTable title="2026 Rookie / Draft Additions" rows={rookies} navigate={navigate} />}
+        <PreviewTable title="Preview Roster" rows={roster_preview} navigate={navigate} />
+        {needs_validation.length > 0 && <PreviewTable title="Rows That Need Validation" rows={needs_validation} navigate={navigate} />}
+      </div>
+    )
+  }
+
   const { team, season, total_gap_score, league_rank, league_total, unit_gaps, top_surplus_players } = data
   const isPos = total_gap_score >= 0
   const offPlayers = top_surplus_players?.offense || []
