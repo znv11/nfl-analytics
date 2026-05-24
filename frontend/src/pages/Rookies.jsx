@@ -5,12 +5,12 @@ import StatusBanner from '../components/StatusBanner'
 import TeamBadge from '../components/TeamBadge'
 import { useFetch } from '../hooks/useFetch'
 
-const POSITIONS = ['', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'DB', 'CB', 'S', 'K', 'P']
+const POSITIONS = ['', 'QB', 'RB', 'WR', 'TE', 'OL', 'OT', 'DL', 'EDGE', 'LB', 'DB', 'CB', 'S', 'K', 'P']
 
 export default function Rookies() {
   const navigate = useNavigate()
   const [position, setPosition] = useState('')
-  const [draftYear, setDraftYear] = useState('2025')
+  const [draftYear, setDraftYear] = useState('2026')
 
   const { data, loading, error } = useFetch(
     () => fetchRookies({
@@ -25,10 +25,12 @@ export default function Rookies() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Rookie Projections</h1>
+        <h1>Draft Class</h1>
         <p className="sub">
-          {data?.source === 'players_preview_2026'
-            ? '2026 preview rookie class from draft/depth data. Model scores are not available for the full class yet.'
+          {data?.source === 'draft_class_2026'
+            ? '2026 draft class/prospect board from local preview files. Pick/team order is candidate context, not final roster truth.'
+            : data?.source === 'players_preview_2026'
+              ? '2025 rookie class in 2026 season context. Model scores are not available for the full class yet.'
             : 'Projected year 1-3 grade from the rookie model'}
         </p>
       </div>
@@ -47,7 +49,6 @@ export default function Rookies() {
             type="number"
             min="2000"
             max="2030"
-            placeholder="Any"
             value={draftYear}
             onChange={e => setDraftYear(e.target.value)}
             style={{ width: 100 }}
@@ -79,7 +80,10 @@ export default function Rookies() {
                   <tr key={`${p.player_name}-${i}`}>
                     <td><span className="rank-num">{i + 1}</span></td>
                     <td>
-                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}>
+                      <span className="player-link" onClick={() => p.player_key?.startsWith?.('draft:')
+                        ? null
+                        : navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}
+                      >
                         {p.player_name}
                       </span>
                     </td>

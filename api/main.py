@@ -77,6 +77,7 @@ def load_data():
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "team_strength": "data/derived/team_strength_v0.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
+        "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
     }
     required = {"off", "def", "ol", "gaps"}
 
@@ -1217,12 +1218,52 @@ def team_strength(limit: int = Query(32, le=32, ge=1)):
 @app.get("/rookies")
 def rookies(
     position:   Optional[str] = Query(None, description="Filter by position"),
-    draft_year: Optional[int] = Query(None, description="Filter by draft year"),
+    draft_year: Optional[int] = Query(2026, description="Filter by draft year"),
     limit:      int           = Query(50, le=200, ge=1),
 ):
-    """Rookie / young player view. Uses 2026 preview rookies by default."""
+    """Draft class / rookie view. 2026 is prospects; 2025 is current rookies."""
+    if int(draft_year or 2026) == 2026:
+        candidates = _DATA.get("draft_class_2026", pd.DataFrame())
+        if candidates.empty:
+            return {"count": 0, "source": "draft_class_2026", "players": []}
+        df = candidates.copy()
+        if position:
+            pos = position.upper()
+            df = df[
+                (df["position"].fillna("").astype(str).str.upper() == pos)
+                | (df["category"].fillna("").astype(str).str.upper() == pos)
+            ]
+        df = df.sort_values(["round", "pick", "player_name"], ascending=[True, True, True], na_position="last").head(limit)
+        players = []
+        for _, r in df.iterrows():
+            players.append({
+                "player_key": f"draft:2026:{str(r.get('player_name')).lower().replace(' ', '-')}",
+                "player_name": nan_to_none(r.get("player_name")),
+                "position": nan_to_none(r.get("position")),
+                "team": nan_to_none(r.get("team")),
+                "draft_year": 2026,
+                "draft_round": nan_to_none(r.get("round")),
+                "draft_pick": nan_to_none(r.get("pick")),
+                "college": nan_to_none(r.get("college")),
+                "preview_status": "draft_class_2026",
+                "preview_confidence": "medium",
+                "needs_validation": True,
+                "pre_draft_grade": None,
+                "projected_yr1_3_grade": None,
+                "recruiting_stars": None,
+                "forty": nan_to_none(r.get("forty")),
+                "height": nan_to_none(r.get("ht")),
+                "weight": nan_to_none(r.get("wt")),
+            })
+        return {
+            "count": len(players),
+            "source": "draft_class_2026",
+            "warning": "2026 draft class/prospect board from local preview files. Team/pick order is candidate/mock context, not final NFL roster truth.",
+            "players": players,
+        }
+
     preview = _DATA.get("players_preview_2026", pd.DataFrame())
-    use_preview = draft_year is None or int(draft_year) >= 2025
+    use_preview = int(draft_year) == 2025
     if use_preview and not preview.empty:
         df = preview[preview["is_current_rookie"].fillna(False)].copy()
         if position:
