@@ -74,6 +74,9 @@ def main() -> None:
     cam = assert_ok(client, "/player/Cam%20Ward")
     if not cam.get("preview_details", {}).get("is_current_rookie"):
         raise AssertionError("Cam Ward should be flagged as current rookie preview")
+    cam_passing = cam.get("college_stats", {}).get("pff", {}).get("passing", [])
+    if len(cam_passing) < 5 or cam_passing[-1].get("yards") != 4313:
+        raise AssertionError("Cam Ward should expose local PFF NCAA passing rows through 2024")
 
     preview = assert_ok(client, "/player/preview%3A2026%3Aaamaris-brown")
     if preview.get("source") != "preview_2026":
@@ -82,6 +85,12 @@ def main() -> None:
     prospect = assert_ok(client, "/player/Fernando%20Mendoza")
     if prospect.get("source") != "draft_prospect":
         raise AssertionError("Fernando Mendoza should resolve as draft_prospect")
+    if len(prospect.get("college_stats", {}).get("cfbd_seasons", [])) < 2:
+        raise AssertionError("Fernando Mendoza should expose CFBD college production rows")
+
+    bain = assert_ok(client, "/player/Rueben%20Bain%20Jr.")
+    if not bain.get("college_stats", {}).get("pff", {}).get("defense"):
+        raise AssertionError("Rueben Bain Jr. should expose PFF NCAA defensive rows")
 
     draft = assert_ok(client, "/rookies?draft_year=2026&limit=5")
     names = [p.get("player_name") for p in draft.get("players", [])]

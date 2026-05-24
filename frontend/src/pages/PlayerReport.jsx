@@ -125,6 +125,12 @@ function oneDecimal(value) {
   return Number(value).toFixed(1)
 }
 
+function pct(value) {
+  if (value == null || Number.isNaN(Number(value))) return '-'
+  const n = Number(value)
+  return `${(n <= 1 ? n * 100 : n).toFixed(1)}%`
+}
+
 function moneyM(value) {
   if (value == null || Number.isNaN(Number(value))) return '-'
   return `$${Number(value).toFixed(1)}M`
@@ -277,6 +283,134 @@ function ReturnStatsCard({ returns }) {
   )
 }
 
+function CollegeStatsCard({ stats }) {
+  if (!stats) return null
+  const cfbd = stats.cfbd_seasons || []
+  const pff = stats.pff || {}
+
+  const pffTable = (title, rows, columns) => rows?.length > 0 && (
+    <div style={{ marginTop: 14 }}>
+      <div className="surplus-col-title">{title}</div>
+      <div className="table-wrap compact-history">
+        <table>
+          <thead>
+            <tr>
+              <th>Season</th>
+              <th>Team</th>
+              {columns.map(([label]) => <th key={label}>{label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {[...rows].reverse().map(row => (
+              <tr key={`${title}-${row.season}-${row.team_name || row.team}`}>
+                <td>{row.season}</td>
+                <td>{row.team_name || row.team || '-'}</td>
+                {columns.map(([label, key, fmt]) => (
+                  <td key={label}>{fmt ? fmt(row[key]) : num(row[key])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">College Stats</span>
+        <span className="text-muted">{stats.college || stats.source}</span>
+      </div>
+
+      {cfbd.length > 0 && (
+        <div className="table-wrap compact-history">
+          <table>
+            <thead>
+              <tr>
+                <th>Season</th>
+                <th>Team</th>
+                <th>Pos</th>
+                <th>Pass</th>
+                <th>Rush</th>
+                <th>Rec</th>
+                <th>Returns</th>
+                <th>Defense</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...cfbd].reverse().map(row => {
+                const returnYards = Number(row.kick_return_yards || 0) + Number(row.punt_return_yards || 0)
+                const returnTds = Number(row.kick_return_tds || 0) + Number(row.punt_return_tds || 0)
+                return (
+                  <tr key={`cfbd-${row.season}-${row.team}`}>
+                    <td>{row.season}</td>
+                    <td>{row.team || '-'}</td>
+                    <td>{row.position || '-'}</td>
+                    <td>{row.passing_yards != null ? `${num(row.passing_yards)} yds / ${num(row.passing_tds)} TD / ${pct(row.passing_completion_pct)}` : '-'}</td>
+                    <td>{row.rushing_yards != null ? `${num(row.rushing_yards)} yds / ${num(row.rushing_tds)} TD` : '-'}</td>
+                    <td>{row.receiving_yards != null ? `${num(row.receiving_receptions)} rec / ${num(row.receiving_yards)} yds / ${num(row.receiving_tds)} TD` : '-'}</td>
+                    <td>{returnYards ? `${num(returnYards)} yds / ${num(returnTds)} TD` : '-'}</td>
+                    <td>{row.def_tackles != null ? `${num(row.def_tackles)} tk / ${num(row.def_sacks)} sk / ${num(row.def_interceptions)} int` : '-'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pffTable('PFF NCAA Passing', pff.passing, [
+        ['Cmp%', 'completion_percent', pct],
+        ['Yds', 'yards'],
+        ['TD', 'touchdowns'],
+        ['INT', 'interceptions'],
+        ['YPA', 'ypa', oneDecimal],
+        ['Grade', 'grades_pass', oneDecimal],
+      ])}
+      {pffTable('PFF NCAA Rushing', pff.rushing, [
+        ['Att', 'attempts'],
+        ['Yds', 'yards'],
+        ['TD', 'touchdowns'],
+        ['YPA', 'ypa', oneDecimal],
+      ])}
+      {pffTable('PFF NCAA Receiving', pff.receiving, [
+        ['Rec', 'receptions'],
+        ['Targets', 'targets'],
+        ['Catch%', 'caught_percent', pct],
+        ['Yds', 'yards'],
+        ['TD', 'touchdowns'],
+      ])}
+      {pffTable('PFF NCAA Defense', pff.defense, [
+        ['Tk', 'tackles'],
+        ['Ast', 'assists'],
+        ['Sack', 'sacks', oneDecimal],
+        ['INT', 'interceptions'],
+        ['PBU', 'pass_break_ups'],
+      ])}
+      {pffTable('PFF NCAA Blocking', pff.blocking, [
+        ['Games', 'player_game_count'],
+        ['Pos', 'position', value => value || '-'],
+      ])}
+
+      {stats.ppa?.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div className="surplus-col-title">College PPA</div>
+          <div className="coverage-tags">
+            {[...stats.ppa].reverse().map(row => (
+              <span key={`ppa-${row.season}-${row.team}`}>
+                {row.season} {row.team}: {oneDecimal(row.avg_ppa_all)} avg
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {stats.coverage_note && <div className="preview-sources">{stats.coverage_note}</div>}
+    </div>
+  )
+}
+
 function CurrentContractCard({ contract }) {
   if (!contract) return null
   const year = contract.active_year || {}
@@ -413,6 +547,7 @@ export default function PlayerReport() {
       <DataCoverageCard data={data} />
       <CareerStatsCard career={data.career_stats} />
       <ReturnStatsCard returns={data.return_stats} />
+      <CollegeStatsCard stats={data.college_stats} />
       <CurrentContractCard contract={data.current_contract} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />

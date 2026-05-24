@@ -31,6 +31,16 @@ def p(path):
     return os.path.join(ROOT, path)
 
 
+NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+
+
+def normalize_person_name(value) -> str:
+    text = "" if value is None else str(value).lower()
+    text = re.sub(r"[^a-z0-9\\s]", " ", text)
+    parts = [part for part in text.split() if part and part not in NAME_SUFFIXES]
+    return " ".join(parts)
+
+
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="NFL Player Intelligence API",
@@ -49,6 +59,17 @@ app.add_middleware(
 # ── Data loading ──────────────────────────────────────────────────────────────
 _DATA: dict = {}
 _LOAD_ERRORS: list = []
+COLLEGE_NAME_COLUMNS = {
+    "college_player_stats": "player",
+    "college_ppa_season": "name",
+    "ncaa_passing": "player",
+    "ncaa_rushing": "player",
+    "ncaa_receiving": "player",
+    "ncaa_defense": "player",
+    "ncaa_pass_rush": "player",
+    "ncaa_coverage": "player",
+    "ncaa_blocking": "player",
+}
 
 
 @app.on_event("startup")
@@ -64,12 +85,21 @@ def load_data():
         "gaps":     "models/roster_optimizer_team_gaps_2024.csv",
         "rec":      "models/recruiting_features.csv",
         "college":  "models/college_ppa_features.csv",
+        "college_player_stats": "data/external/college/player_season_stats.csv",
+        "college_ppa_season": "data/external/college/player_ppa_season.csv",
         "rookie":   "models/model4_rookie_projections.csv",
         "inj":      "models/injury_features.csv",
         "contract": "models/contract_features.csv",
         "contracts_current": "data/nflverse/contracts.csv",
         "stats_weekly": "data/nflverse/player_stats_weekly.csv",
         "return_summary": "api/seeds/return_stats_public_seed.csv",
+        "ncaa_passing": "data/pff/ncaa_passing_summary.csv",
+        "ncaa_rushing": "data/pff/ncaa_rushing_summary.csv",
+        "ncaa_receiving": "data/pff/ncaa_receiving_summary.csv",
+        "ncaa_defense": "data/pff/ncaa_defense_summary.csv",
+        "ncaa_pass_rush": "data/pff/ncaa_defense_pass_rush.csv",
+        "ncaa_coverage": "data/pff/ncaa_defense_coverage.csv",
+        "ncaa_blocking": "data/pff/ncaa_offense_blocking.csv",
         "ngs":      "models/ngs_features.csv",
         "pressure": "models/pressure_features.csv",
         "recv_adv": "models/receiving_advanced_features.csv",
@@ -90,6 +120,9 @@ def load_data():
         full = p(rel_path)
         try:
             _DATA[key] = pd.read_csv(full)
+            name_col = COLLEGE_NAME_COLUMNS.get(key)
+            if name_col and name_col in _DATA[key].columns:
+                _DATA[key]["_name_norm"] = _DATA[key][name_col].map(normalize_person_name)
         except FileNotFoundError:
             msg = f"Missing data file: {rel_path}"
             _LOAD_ERRORS.append(msg)
@@ -632,6 +665,172 @@ def _return_stats(gsis_id: str | None = None, player_name: str | None = None) ->
     }
 
 
+COLLEGE_STAT_MAP = {
+    ("passing", "ATT"): "passing_attempts",
+    ("passing", "COMPLETIONS"): "passing_completions",
+    ("passing", "PCT"): "passing_completion_pct",
+    ("passing", "YDS"): "passing_yards",
+    ("passing", "TD"): "passing_tds",
+    ("passing", "INT"): "passing_interceptions",
+    ("passing", "YPA"): "passing_yards_per_attempt",
+    ("rushing", "CAR"): "rushing_carries",
+    ("rushing", "YDS"): "rushing_yards",
+    ("rushing", "TD"): "rushing_tds",
+    ("rushing", "YPC"): "rushing_yards_per_carry",
+    ("rushing", "LONG"): "rushing_long",
+    ("receiving", "REC"): "receiving_receptions",
+    ("receiving", "YDS"): "receiving_yards",
+    ("receiving", "TD"): "receiving_tds",
+    ("receiving", "YPR"): "receiving_yards_per_reception",
+    ("receiving", "LONG"): "receiving_long",
+    ("kickreturns", "NO"): "kick_returns",
+    ("kickreturns", "YDS"): "kick_return_yards",
+    ("kickreturns", "AVG"): "kick_return_avg",
+    ("kickreturns", "TD"): "kick_return_tds",
+    ("kickreturns", "LONG"): "kick_return_long",
+    ("puntreturns", "NO"): "punt_returns",
+    ("puntreturns", "YDS"): "punt_return_yards",
+    ("puntreturns", "AVG"): "punt_return_avg",
+    ("puntreturns", "TD"): "punt_return_tds",
+    ("puntreturns", "LONG"): "punt_return_long",
+    ("defensive", "TOT"): "def_tackles",
+    ("defensive", "SOLO"): "def_solo_tackles",
+    ("defensive", "SACKS"): "def_sacks",
+    ("defensive", "TFL"): "def_tfl",
+    ("defensive", "INT"): "def_interceptions",
+    ("defensive", "PD"): "def_passes_defended",
+    ("defensive", "QB_HUR"): "def_qb_hurries",
+    ("fumbles", "FUM"): "fumbles",
+    ("fumbles", "LOST"): "fumbles_lost",
+    ("fumbles", "REC"): "fumbles_recovered",
+}
+
+
+def _college_rows(df_key: str, player_name: str | None) -> pd.DataFrame:
+    df = _DATA.get(df_key)
+    if df is None or df.empty or not player_name:
+        return pd.DataFrame()
+    name_norm = normalize_person_name(player_name)
+    if not name_norm:
+        return pd.DataFrame()
+    if "_name_norm" in df.columns:
+        rows = df[df["_name_norm"] == name_norm].copy()
+        if not rows.empty:
+            return rows
+        # Handles searches such as "Rueben Bain" when source has "Rueben Bain Jr."
+        return df[df["_name_norm"].str.startswith(name_norm + " ", na=False)].copy()
+    name_col = COLLEGE_NAME_COLUMNS.get(df_key)
+    if not name_col or name_col not in df.columns:
+        return pd.DataFrame()
+    return df[df[name_col].map(normalize_person_name) == name_norm].copy()
+
+
+def _college_cfbd_stats(player_name: str | None) -> list[dict]:
+    rows = _college_rows("college_player_stats", player_name)
+    if rows.empty:
+        return []
+
+    out = []
+    group_cols = ["season", "team", "conference", "position"]
+    for keys, group in rows.groupby(group_cols, dropna=False):
+        season, team, conference, position = keys
+        record = {
+            "season": nan_to_none(season),
+            "team": nan_to_none(team),
+            "conference": nan_to_none(conference),
+            "position": nan_to_none(position),
+        }
+        for _, r in group.iterrows():
+            category = str(r.get("category") or "").lower()
+            stat_type = str(r.get("statType") or "").upper().replace(" ", "_")
+            out_key = COLLEGE_STAT_MAP.get((category, stat_type))
+            if out_key:
+                record[out_key] = nan_to_none(r.get("stat"))
+        out.append(record)
+
+    return sorted(out, key=lambda item: item.get("season") or 0)
+
+
+def _college_table(df_key: str, player_name: str | None, cols: list[str]) -> list[dict]:
+    rows = _college_rows(df_key, player_name)
+    if rows.empty:
+        return []
+    rows = rows.sort_values(["season", "team" if "team" in rows.columns else "team_name"], na_position="last")
+    return [
+        {c: nan_to_none(r.get(c)) for c in cols if c in rows.columns}
+        for _, r in rows.iterrows()
+    ]
+
+
+def _college_stats(player_name: str | None, college_name: str | None = None) -> dict | None:
+    if not player_name:
+        return None
+
+    cfbd = _college_cfbd_stats(player_name)
+    ppa = _college_table("college_ppa_season", player_name, [
+        "season", "team", "conference", "position",
+        "avg_ppa_all", "avg_ppa_pass", "avg_ppa_rush",
+        "total_ppa_all", "total_ppa_pass", "total_ppa_rush",
+    ])
+    blocking = _college_table("ncaa_blocking", player_name, [
+        "season", "team_name", "position", "player_game_count",
+    ])
+    blocking = [
+        row for row in blocking
+        if str(row.get("position") or "").upper() in {"T", "G", "C", "OT", "OG"}
+    ]
+    pff = {
+        "passing": _college_table("ncaa_passing", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "attempts", "completions", "completion_percent", "yards",
+            "touchdowns", "interceptions", "ypa", "qb_rating",
+            "grades_pass", "grades_offense", "btt_rate", "twp_rate",
+        ]),
+        "rushing": _college_table("ncaa_rushing", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "attempts", "yards", "touchdowns", "ypa", "fumbles",
+        ]),
+        "receiving": _college_table("ncaa_receiving", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "receptions", "targets", "caught_percent", "yards",
+            "touchdowns", "yards_per_reception", "fumbles",
+        ]),
+        "defense": _college_table("ncaa_defense", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "tackles", "assists", "sacks", "hits", "forced_fumbles",
+            "interceptions", "pass_break_ups",
+        ]),
+        "pass_rush": _college_table("ncaa_pass_rush", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "sacks", "hits",
+        ]),
+        "coverage": _college_table("ncaa_coverage", player_name, [
+            "season", "team_name", "position", "player_game_count",
+            "interceptions", "touchdowns",
+        ]),
+        "blocking": blocking,
+    }
+    pff = {key: value for key, value in pff.items() if value}
+
+    if not cfbd and not ppa and not pff:
+        return None
+
+    return {
+        "source": "local college datasets",
+        "sources": [
+            "data/external/college/player_season_stats.csv",
+            "data/external/college/player_ppa_season.csv",
+            "data/pff/ncaa_*_summary.csv",
+        ],
+        "coverage_note": "Local college coverage is strongest for recent players: CFBD player season stats 2004-2024, college PPA 2013-2024, and PFF NCAA summaries 2010-2024. Older players or missing-source players may not have rows.",
+        "player_name": player_name,
+        "college": nan_to_none(college_name),
+        "cfbd_seasons": cfbd,
+        "ppa": ppa,
+        "pff": pff,
+    }
+
+
 def _parse_contract_years(value) -> list[dict]:
     if value is None:
         return []
@@ -1003,6 +1202,7 @@ def player_profile(player_key: str):
             "data_coverage": {},
             "seasons": [],
             "prospect_details": _prospect_details(prospect),
+            "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
         }
 
     row = find_player_index(player_key)
@@ -1015,6 +1215,7 @@ def player_profile(player_key: str):
             "data_coverage": {},
             "seasons": [],
             "preview_details": _preview_details(preview),
+            "college_stats": _college_stats(preview.get("player_name"), preview.get("college")),
         }
     key = row["player_key"]
     gsis_id = _gsis_from_player_key(key)
@@ -1025,6 +1226,7 @@ def player_profile(player_key: str):
         "seasons": _player_seasons(key),
         "career_stats": _career_stats(gsis_id),
         "return_stats": _return_stats(gsis_id, row.get("player_name")),
+        "college_stats": _college_stats(row.get("player_name"), row.get("college")),
         "current_contract": _current_contract(gsis_id, row.get("player_name")),
         "preview_details": _preview_details_for_player(key, row.get("player_name")),
     }
@@ -1083,6 +1285,7 @@ def player_report(name: str):
                 "data_coverage": {},
                 "seasons": [],
                 "prospect_details": _prospect_details(prospect),
+                "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
             }
 
         indexed = find_player_index(name)
@@ -1124,6 +1327,7 @@ def player_report(name: str):
                 "data_coverage": {},
                 "seasons": [],
                 "preview_details": _preview_details(preview),
+                "college_stats": _college_stats(preview.get("player_name"), preview.get("college")),
             }
         seasons = _player_seasons(indexed["player_key"])
         gsis_id = _gsis_from_player_key(indexed.get("player_key"))
@@ -1171,6 +1375,7 @@ def player_report(name: str):
             "seasons":             seasons,
             "career_stats":         _career_stats(gsis_id),
             "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
+            "college_stats":        _college_stats(indexed.get("player_name"), indexed.get("college")),
             "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
         }
 
@@ -1390,6 +1595,10 @@ def player_report(name: str):
         "seasons":            _player_seasons(indexed_player.get("player_key")) if indexed_player is not None else [],
         "career_stats":       _career_stats(gsis_id),
         "return_stats":       _return_stats(gsis_id, player_name),
+        "college_stats":      _college_stats(
+            player_name,
+            indexed_player.get("college") if indexed_player is not None else None,
+        ),
         "rookie_projection": rookie_projection,
         "preview_details": _preview_details_for_player(
             indexed_player.get("player_key") if indexed_player is not None else None,
