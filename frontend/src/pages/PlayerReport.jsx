@@ -120,6 +120,11 @@ function num(value) {
   return Math.round(Number(value)).toLocaleString()
 }
 
+function oneDecimal(value) {
+  if (value == null || Number.isNaN(Number(value))) return '-'
+  return Number(value).toFixed(1)
+}
+
 function moneyM(value) {
   if (value == null || Number.isNaN(Number(value))) return '-'
   return `$${Number(value).toFixed(1)}M`
@@ -141,12 +146,16 @@ function CareerStatsCard({ career }) {
               <th>Season</th>
               <th>Team</th>
               <th>G</th>
+              <th>Cmp</th>
+              <th>Att</th>
+              <th>Cmp%</th>
               <th>Pass Yds</th>
               <th>Pass TD</th>
               <th>INT</th>
               <th>Rush Yds</th>
               <th>Rec</th>
               <th>Rec Yds</th>
+              <th>ST TD</th>
             </tr>
           </thead>
           <tbody>
@@ -155,12 +164,16 @@ function CareerStatsCard({ career }) {
                 <td>{row.season}</td>
                 <td>{row.team || '-'}</td>
                 <td>{row.games ?? '-'}</td>
+                <td>{num(row.completions)}</td>
+                <td>{num(row.attempts)}</td>
+                <td>{oneDecimal(row.completion_pct)}</td>
                 <td>{num(row.passing_yards)}</td>
                 <td>{num(row.passing_tds)}</td>
                 <td>{num(row.interceptions)}</td>
                 <td>{num(row.rushing_yards)}</td>
                 <td>{num(row.receptions)}</td>
                 <td>{num(row.receiving_yards)}</td>
+                <td>{num(row.special_teams_tds)}</td>
               </tr>
             ))}
           </tbody>
@@ -188,10 +201,78 @@ function CareerStatsCard({ career }) {
           <span className="label">Regular Pass Yards</span>
           <span className="value-lg">{num(totals.regular_season?.passing_yards)}</span>
         </div>
+        <div className="card-field">
+          <span className="label">Completion %</span>
+          <span className="value-lg">{oneDecimal(totals.regular_season?.completion_pct)}</span>
+        </div>
+        <div className="card-field">
+          <span className="label">Special Teams TD</span>
+          <span className="value-lg">{num(totals.regular_season?.special_teams_tds)}</span>
+        </div>
       </div>
       {table('Regular Season', regular)}
       {table('Playoffs', postseason)}
       {career.coverage_note && <div className="preview-sources">{career.coverage_note}</div>}
+    </div>
+  )
+}
+
+function ReturnStatsCard({ returns }) {
+  if (!returns) return null
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Kick / Punt Returns</span>
+        <span className="text-muted">{returns.scope?.replaceAll('_', ' ') || 'return summary'}</span>
+      </div>
+      <div className="card-grid card-grid-3" style={{ marginBottom: 16 }}>
+        <div className="card-field">
+          <span className="label">Total Return Yards</span>
+          <span className="value-lg">{num(returns.total_return_yards)}</span>
+        </div>
+        <div className="card-field">
+          <span className="label">Kick Return TD</span>
+          <span className="value-lg">{num(returns.kick_return_tds)}</span>
+        </div>
+        <div className="card-field">
+          <span className="label">Punt Return TD</span>
+          <span className="value-lg">{num(returns.punt_return_tds)}</span>
+        </div>
+      </div>
+      <div className="table-wrap compact-history">
+        <table>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Ret</th>
+              <th>Yds</th>
+              <th>Avg</th>
+              <th>TD</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Kick</td>
+              <td>{num(returns.kick_returns)}</td>
+              <td>{num(returns.kick_return_yards)}</td>
+              <td>{oneDecimal(returns.kick_return_avg)}</td>
+              <td>{num(returns.kick_return_tds)}</td>
+            </tr>
+            <tr>
+              <td>Punt</td>
+              <td>{num(returns.punt_returns)}</td>
+              <td>{num(returns.punt_return_yards)}</td>
+              <td>{oneDecimal(returns.punt_return_avg)}</td>
+              <td>{num(returns.punt_return_tds)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="preview-sources">
+        {returns.source || 'public seed'} checked {returns.source_checked_date || '-'}.
+        {returns.source_note ? ` ${returns.source_note}` : ''}
+      </div>
     </div>
   )
 }
@@ -331,6 +412,7 @@ export default function PlayerReport() {
       <AvailabilityRiskCard risk={data.availability_risk} />
       <DataCoverageCard data={data} />
       <CareerStatsCard career={data.career_stats} />
+      <ReturnStatsCard returns={data.return_stats} />
       <CurrentContractCard contract={data.current_contract} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />

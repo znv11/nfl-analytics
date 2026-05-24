@@ -52,6 +52,17 @@ def main() -> None:
         raise AssertionError("Tom Brady should expose full regular-season career rows")
     if brady_career.get("totals", {}).get("postseason", {}).get("games", 0) < 40:
         raise AssertionError("Tom Brady should expose local playoff career rows")
+    if brady_career.get("totals", {}).get("regular_season", {}).get("completion_pct") is None:
+        raise AssertionError("Tom Brady career totals should include completion percentage")
+
+    hester = assert_ok(client, "/player/Devin%20Hester")
+    hester_returns = hester.get("return_stats", {})
+    if hester_returns.get("punt_return_tds") != 14 or hester_returns.get("kick_return_tds") != 5:
+        raise AssertionError(f"Devin Hester return summary missing kick/punt return TDs; got {hester_returns}")
+
+    cribbs = assert_ok(client, "/player/Josh%20Cribbs")
+    if cribbs.get("player_name") != "Joshua Cribbs" or cribbs.get("return_stats", {}).get("total_return_yards") != 13488:
+        raise AssertionError("Josh Cribbs alias/search should resolve to Joshua Cribbs with return stats")
 
     milton = assert_ok(client, "/player/Milton%20Williams")
     contract = milton.get("current_contract", {})
@@ -81,6 +92,17 @@ def main() -> None:
     names = [p.get("player_name") for p in rookies.get("players", [])]
     if "Cam Ward" not in names:
         raise AssertionError(f"2025 rookie view missing Cam Ward; got {names}")
+
+    historical_all = assert_ok(client, "/rookies?mode=historical&limit=20")
+    if historical_all.get("source") != "model4_rookie_projections":
+        raise AssertionError("Historical draft view should use model4 rookie projections")
+    years = historical_all.get("available_draft_years", [])
+    if 2024 not in years or 2000 not in years:
+        raise AssertionError(f"Historical draft view should expose all modeled years; got {years[:5]} ... {years[-5:]}")
+
+    historical_2024 = assert_ok(client, "/rookies?draft_year=2024&limit=5")
+    if {p.get("draft_year") for p in historical_2024.get("players", [])} != {2024}:
+        raise AssertionError("2024 draft model view should return only 2024 rows")
 
     team_2026 = assert_ok(client, "/team/NE?season=2026")
     if team_2026.get("source") != "players_preview_2026" or team_2026.get("season") != 2026:

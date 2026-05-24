@@ -69,6 +69,7 @@ def load_data():
         "contract": "models/contract_features.csv",
         "contracts_current": "data/nflverse/contracts.csv",
         "stats_weekly": "data/nflverse/player_stats_weekly.csv",
+        "return_summary": "api/seeds/return_stats_public_seed.csv",
         "ngs":      "models/ngs_features.csv",
         "pressure": "models/pressure_features.csv",
         "recv_adv": "models/receiving_advanced_features.csv",
@@ -137,6 +138,19 @@ OL_POSITIONS = {"G", "T", "C", "OT", "OG"}
 VALID_POSITIONS = OFFENSE_POSITIONS | DEFENSE_POSITIONS | OL_POSITIONS
 VALID_SIDES = {"offense", "defense", "ol"}
 VALID_CONFIDENCE = {"high", "medium", "low"}
+FIRST_NAME_ALIASES = {
+    "josh": "joshua",
+    "mike": "michael",
+    "matt": "matthew",
+    "chris": "christopher",
+    "joe": "joseph",
+    "jim": "james",
+    "jimmy": "james",
+    "bob": "robert",
+    "rob": "robert",
+    "pat": "patrick",
+    "tony": "anthony",
+}
 
 
 # ── Helper utilities ──────────────────────────────────────────────────────────
@@ -187,6 +201,17 @@ def safe_get(row, key, default=None):
         return val
     except (TypeError, ValueError, AttributeError):
         return default
+
+
+def _query_variants(query: str) -> list[str]:
+    q = (query or "").strip().lower()
+    if not q:
+        return []
+    variants = [q]
+    parts = q.split()
+    if len(parts) >= 2 and parts[0] in FIRST_NAME_ALIASES:
+        variants.append(" ".join([FIRST_NAME_ALIASES[parts[0]], *parts[1:]]))
+    return list(dict.fromkeys(variants))
 
 
 def row_to_dict(row, cols):
@@ -272,8 +297,9 @@ def find_player_index(query: str):
     if not direct.empty:
         return direct.iloc[0]
 
-    q_lower = q.lower()
-    exact_name = players[players["player_name"].fillna("").astype(str).str.lower() == q_lower]
+    variants = _query_variants(q)
+    q_lower = variants[0]
+    exact_name = players[players["player_name"].fillna("").astype(str).str.lower().isin(variants)]
     if not exact_name.empty:
         return exact_name.sort_values(
             ["is_current_local", "last_season"],
@@ -282,7 +308,10 @@ def find_player_index(query: str):
         ).iloc[0]
 
     search = players["search_text"].fillna("").astype(str)
-    contains = players[search.str.contains(q_lower, case=False, regex=False)]
+    contains_mask = pd.Series(False, index=players.index)
+    for variant in variants:
+        contains_mask = contains_mask | search.str.contains(variant, case=False, regex=False)
+    contains = players[contains_mask]
     if not contains.empty:
         return contains.sort_values(
             ["is_current_local", "last_season", "player_name"],
@@ -294,7 +323,7 @@ def find_player_index(query: str):
     aliases = players["aliases"].fillna("").astype(str).str.lower().tolist()
     search_space = [f"{n} {a}".strip() for n, a in zip(names, aliases)]
     match = process.extractOne(
-        q.lower(),
+        variants[-1],
         search_space,
         scorer=fuzz.token_sort_ratio,
         score_cutoff=55,
@@ -465,6 +494,7 @@ CAREER_STAT_COLS = [
     "completions", "attempts", "passing_yards", "passing_tds", "interceptions",
     "sacks", "carries", "rushing_yards", "rushing_tds", "receptions", "targets",
     "receiving_yards", "receiving_tds", "fantasy_points", "fantasy_points_ppr",
+    "special_teams_tds",
 ]
 
 
@@ -503,6 +533,7 @@ def _career_stats(gsis_id: str | None) -> dict:
         .reset_index()
         .sort_values(["season", "season_type"])
     )
+    _add_career_rates(grouped)
 
     def clean_record(record):
         return {k: nan_to_none(v) for k, v in record.items()}
@@ -526,13 +557,78 @@ def _career_stats(gsis_id: str | None) -> dict:
         for col in CAREER_STAT_COLS:
             if col in split_rows.columns:
                 totals[label][col] = nan_to_none(split_rows[col].sum())
+        _add_total_rates(totals[label])
 
     return {
         "source": "data/nflverse/player_stats_weekly.csv",
         "regular_season": regular,
         "postseason": postseason,
         "totals": totals,
-        "coverage_note": "Aggregated from local nflverse weekly player stats. Playoff rows appear when season_type is POST.",
+        "coverage_note": "Aggregated from local nflverse weekly player stats. Playoff rows appear when season_type is POST. This local file includes special teams TDs, but not kick/punt return attempts or return yards.",
+    }
+
+
+def _add_career_rates(df: pd.DataFrame) -> None:
+    def rate(num_col, den_col, out_col, multiplier=1.0):
+        if num_col not in df.columns or den_col not in df.columns:
+            return
+        den = pd.to_numeric(df[den_col], errors="coerce")
+        num = pd.to_numeric(df[num_col], errors="coerce")
+        df[out_col] = (num / den * multiplier).where(den > 0)
+
+    rate("completions", "attempts", "completion_pct", 100.0)
+    rate("passing_yards", "attempts", "passing_yards_per_attempt")
+    rate("rushing_yards", "carries", "rushing_yards_per_carry")
+    rate("receiving_yards", "receptions", "receiving_yards_per_reception")
+    rate("receptions", "targets", "catch_pct", 100.0)
+
+
+def _add_total_rates(total: dict) -> None:
+    def rate(num_col, den_col, out_col, multiplier=1.0):
+        den = total.get(den_col)
+        num = total.get(num_col)
+        if den in (None, 0) or num is None:
+            return
+        total[out_col] = round(float(num) / float(den) * multiplier, 2)
+
+    rate("completions", "attempts", "completion_pct", 100.0)
+    rate("passing_yards", "attempts", "passing_yards_per_attempt")
+    rate("rushing_yards", "carries", "rushing_yards_per_carry")
+    rate("receiving_yards", "receptions", "receiving_yards_per_reception")
+    rate("receptions", "targets", "catch_pct", 100.0)
+
+
+def _return_stats(gsis_id: str | None = None, player_name: str | None = None) -> dict | None:
+    returns = _DATA.get("return_summary")
+    if returns is None or returns.empty:
+        return None
+
+    rows = pd.DataFrame()
+    if gsis_id and "gsis_id" in returns.columns:
+        rows = returns[returns["gsis_id"].astype(str) == str(gsis_id)].copy()
+    if rows.empty and player_name and "player_name" in returns.columns:
+        rows = returns[returns["player_name"].fillna("").astype(str).str.lower() == player_name.lower()].copy()
+    if rows.empty:
+        return None
+
+    row = rows.iloc[0]
+    return {
+        "source": nan_to_none(row.get("source_name")),
+        "source_url": nan_to_none(row.get("source_url")),
+        "source_checked_date": nan_to_none(row.get("source_checked_date")),
+        "source_note": nan_to_none(row.get("source_note")),
+        "scope": nan_to_none(row.get("scope")),
+        "games": nan_to_none(row.get("games")),
+        "kick_returns": nan_to_none(row.get("kick_returns")),
+        "kick_return_yards": nan_to_none(row.get("kick_return_yards")),
+        "kick_return_avg": nan_to_none(row.get("kick_return_avg")),
+        "kick_return_tds": nan_to_none(row.get("kick_return_tds")),
+        "punt_returns": nan_to_none(row.get("punt_returns")),
+        "punt_return_yards": nan_to_none(row.get("punt_return_yards")),
+        "punt_return_avg": nan_to_none(row.get("punt_return_avg")),
+        "punt_return_tds": nan_to_none(row.get("punt_return_tds")),
+        "total_return_yards": nan_to_none(row.get("total_return_yards")),
+        "total_kick_punt_return_tds": nan_to_none(row.get("total_kick_punt_return_tds")),
     }
 
 
@@ -834,6 +930,7 @@ def player_search(
         return {"query": q, "count": 0, "players": []}
 
     query = q.strip().lower()
+    query_variants = _query_variants(query)
     result = []
     if not query:
         pool = players.sort_values(["is_current_local", "last_season"], ascending=[False, False])
@@ -841,11 +938,17 @@ def player_search(
         result = [_preview_identity(row) if "preview_status" in players.columns else _player_identity(row) for _, row in rows.iterrows()]
     else:
         search = players["search_text"].fillna("").astype(str)
-        contains = players[search.str.contains(query, case=False, regex=False)]
+        contains_mask = pd.Series(False, index=players.index)
+        for variant in query_variants:
+            contains_mask = contains_mask | search.str.contains(variant, case=False, regex=False)
+        contains = players[contains_mask]
         if contains.empty:
             choices = search.tolist()
-            matches = process.extract(query, choices, scorer=fuzz.token_sort_ratio, limit=limit)
-            idxs = [idx for _, score, idx in matches if score >= 45]
+            all_matches = []
+            for variant in query_variants:
+                all_matches.extend(process.extract(variant, choices, scorer=fuzz.token_sort_ratio, limit=limit))
+            idxs = [idx for _, score, idx in all_matches if score >= 45]
+            idxs = list(dict.fromkeys(idxs))[:limit]
             rows = players.iloc[idxs] if idxs else players.iloc[[]]
         else:
             rows = contains.sort_values(
@@ -921,6 +1024,7 @@ def player_profile(player_key: str):
         "data_coverage": _data_coverage(row),
         "seasons": _player_seasons(key),
         "career_stats": _career_stats(gsis_id),
+        "return_stats": _return_stats(gsis_id, row.get("player_name")),
         "current_contract": _current_contract(gsis_id, row.get("player_name")),
         "preview_details": _preview_details_for_player(key, row.get("player_name")),
     }
@@ -1066,6 +1170,7 @@ def player_report(name: str):
             "data_coverage":       _data_coverage(indexed),
             "seasons":             seasons,
             "career_stats":         _career_stats(gsis_id),
+            "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
             "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
         }
 
@@ -1284,6 +1389,7 @@ def player_report(name: str):
         "current_contract":   _current_contract(gsis_id, player_name),
         "seasons":            _player_seasons(indexed_player.get("player_key")) if indexed_player is not None else [],
         "career_stats":       _career_stats(gsis_id),
+        "return_stats":       _return_stats(gsis_id, player_name),
         "rookie_projection": rookie_projection,
         "preview_details": _preview_details_for_player(
             indexed_player.get("player_key") if indexed_player is not None else None,
@@ -1629,14 +1735,24 @@ def team_strength(limit: int = Query(32, le=32, ge=1)):
 def rookies(
     position:   Optional[str] = Query(None, description="Filter by position"),
     draft_year: Optional[int] = Query(2026, description="Filter by draft year"),
+    mode:       Optional[str] = Query(None, description="Use mode=historical for all modeled historical draft classes"),
     limit:      int           = Query(50, le=200, ge=1),
 ):
     """Draft class / rookie view. 2026 is prospects; 2025 is current rookies."""
+    rk = _DATA.get("rookie", pd.DataFrame())
+    historical_years = []
+    if not rk.empty and "draft_year" in rk.columns:
+        historical_years = sorted(
+            pd.to_numeric(rk["draft_year"], errors="coerce").dropna().astype(int).unique().tolist(),
+            reverse=True,
+        )
+
+    use_historical_all = (mode or "").lower() == "historical" or draft_year == 0
     selected_year = 2026 if draft_year is None else int(draft_year)
-    if selected_year == 2026:
+    if selected_year == 2026 and not use_historical_all:
         candidates = _DATA.get("draft_class_2026", pd.DataFrame())
         if candidates.empty:
-            return {"count": 0, "source": "draft_class_2026", "players": []}
+            return {"count": 0, "source": "draft_class_2026", "available_draft_years": historical_years, "players": []}
         df = candidates.copy()
         if position:
             pos = position.upper()
@@ -1669,6 +1785,7 @@ def rookies(
         return {
             "count": len(players),
             "source": "draft_class_2026",
+            "available_draft_years": historical_years,
             "warning": "2026 draft class/prospect board from local preview files. Team/pick order is candidate/mock context, not final NFL roster truth.",
             "players": players,
         }
@@ -1709,13 +1826,13 @@ def rookies(
         return {
             "count": len(players),
             "source": "players_preview_2026",
+            "available_draft_years": historical_years,
             "warning": "2026 preview rookies. Projection model scores are not available for this full class yet.",
             "players": players,
         }
 
-    rk = _DATA.get("rookie", pd.DataFrame())
     if rk.empty:
-        return {"count": 0, "players": []}
+        return {"count": 0, "source": "model4_rookie_projections", "available_draft_years": [], "players": []}
 
     if position:
         pos_upper = position.upper()
@@ -1725,7 +1842,7 @@ def rookies(
                 detail=f"Invalid position '{position}'. Rookie data covers: {sorted(OFFENSE_POSITIONS)}",
             )
         rk = rk[rk["pos_model"] == pos_upper]
-    if draft_year:
+    if draft_year and not use_historical_all:
         rk = rk[rk["draft_year"] == draft_year]
 
     rk = rk.sort_values("projected_yr1_3_grade", ascending=False).head(limit)
@@ -1744,7 +1861,13 @@ def rookies(
         }
         for _, r in rk.iterrows()
     ]
-    return {"count": len(players), "players": players}
+    return {
+        "count": len(players),
+        "source": "model4_rookie_projections",
+        "available_draft_years": historical_years,
+        "warning": "Historical rookie model view. 2025 current rookies and 2026 prospects use separate preview views.",
+        "players": players,
+    }
 
 
 @app.get("/teams")

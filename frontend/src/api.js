@@ -51,9 +51,10 @@ export function fetchInternalRankings({ position, team, currentOnly = true, limi
   return req(`/internal-rankings?${p}`)
 }
 
-export function fetchRookies({ position, draftYear, limit = 100 } = {}) {
+export function fetchRookies({ position, draftYear, mode, limit = 100 } = {}) {
   const p = new URLSearchParams()
   if (position) p.set('position', position)
+  if (mode) p.set('mode', mode)
   if (draftYear) p.set('draft_year', draftYear)
   p.set('limit', limit)
   return req(`/rookies?${p}`)

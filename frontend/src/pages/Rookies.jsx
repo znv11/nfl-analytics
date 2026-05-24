@@ -6,6 +6,7 @@ import TeamBadge from '../components/TeamBadge'
 import { useFetch } from '../hooks/useFetch'
 
 const POSITIONS = ['', 'QB', 'RB', 'WR', 'TE', 'OL', 'OT', 'DL', 'EDGE', 'LB', 'DB', 'CB', 'S', 'K', 'P']
+const FALLBACK_HISTORICAL_YEARS = Array.from({ length: 25 }, (_, i) => String(2024 - i))
 
 export default function Rookies() {
   const navigate = useNavigate()
@@ -15,12 +16,14 @@ export default function Rookies() {
   const { data, loading, error } = useFetch(
     () => fetchRookies({
       position: position || undefined,
-      draftYear: draftYear || undefined,
+      draftYear: /^\d+$/.test(draftYear) ? draftYear : undefined,
+      mode: draftYear === 'historical' ? 'historical' : undefined,
     }),
     [position, draftYear]
   )
 
   const players = data?.players || []
+  const historicalYears = (data?.available_draft_years?.length ? data.available_draft_years : FALLBACK_HISTORICAL_YEARS).map(String)
   const isProspectBoard = data?.source === 'draft_class_2026'
   const isCurrentRookieContext = data?.source === 'players_preview_2026'
 
@@ -43,7 +46,10 @@ export default function Rookies() {
           <select value={draftYear} onChange={e => setDraftYear(e.target.value)}>
             <option value="2026">2026 Prospects</option>
             <option value="2025">2025 Rookies</option>
-            <option value="0">Historical Model</option>
+            <option value="historical">Historical Model: All</option>
+            {historicalYears.map(year => (
+              <option key={year} value={year}>{year} Model</option>
+            ))}
           </select>
         </div>
         <div className="filter-group">
