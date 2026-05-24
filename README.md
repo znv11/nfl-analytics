@@ -19,6 +19,7 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 
 - **Data**: nflverse, Pro Football Focus, Next Gen Stats, Over the Cap, 538 ELO, college football APIs, Pro Football Reference
 - **Pipeline**: Python (pandas, nfl-data-py), 16-step orchestrated ingestion → master dataset build → feature engineering → model training
+- **Database**: DuckDB central query layer built from local CSV/Parquet files; output stored in `data/master/sports_analytics.duckdb`
 - **Models**: XGBoost surplus models, rookie projection model, internal grade v1, availability risk v0, team strength v0
 - **API**: FastAPI with local player index search and fuzzy fallback matching
 - **Frontend**: React + Vite
@@ -28,8 +29,9 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 
 - Project total: ~27GB
-- `data/`: ~27GB, 21,492 files
+- `data/`: ~27GB, 21,553 files
 - `models/`: ~15MB, 38 files
+- `data/master/sports_analytics.duckdb`: central DuckDB database file (~298MB)
 - Player index: 15,101 players
 - Player-season index: 60,856 rows
 - Internal grade v1: 6,301 players
