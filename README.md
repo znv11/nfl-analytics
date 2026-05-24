@@ -2,6 +2,8 @@
 
 End-to-end system for evaluating NFL player value, internal grades, rookie projections, availability risk, and team strength from local NFL datasets. Serves results through a FastAPI backend and React frontend.
 
+Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the project purpose, safety rules, current stable base, model philosophy, and near-term plan.
+
 ## What It Does
 
 - **Surplus value modeling** — predicts what a player is worth on the open market vs. their actual cap hit, for offense, defense, and offensive line separately
