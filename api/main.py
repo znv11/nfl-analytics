@@ -1216,11 +1216,51 @@ def team_strength(limit: int = Query(32, le=32, ge=1)):
 
 @app.get("/rookies")
 def rookies(
-    position:   Optional[str] = Query(None, description="QB, WR, RB, TE"),
+    position:   Optional[str] = Query(None, description="Filter by position"),
     draft_year: Optional[int] = Query(None, description="Filter by draft year"),
     limit:      int           = Query(50, le=200, ge=1),
 ):
-    """Rookie / young player projections from Model 4."""
+    """Rookie / young player view. Uses 2026 preview rookies by default."""
+    preview = _DATA.get("players_preview_2026", pd.DataFrame())
+    use_preview = draft_year is None or int(draft_year) >= 2025
+    if use_preview and not preview.empty:
+        df = preview[preview["is_current_rookie"].fillna(False)].copy()
+        if position:
+            df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
+        if draft_year:
+            df = df[df["draft_year"].fillna(2025).astype(float).astype(int) == int(draft_year)]
+        conf_order = {"high": 0, "medium": 1, "low": 2}
+        df["_confidence_rank"] = df["preview_confidence"].fillna("low").map(conf_order).fillna(2)
+        df = df.sort_values(
+            ["_confidence_rank", "draft_round", "draft_pick", "player_name"],
+            ascending=[True, True, True, True],
+            na_position="last",
+        ).head(limit)
+        players = []
+        for _, r in df.iterrows():
+            players.append({
+                "player_key": nan_to_none(r.get("player_key")),
+                "player_name": nan_to_none(r.get("player_name")),
+                "position": nan_to_none(r.get("position")),
+                "team": nan_to_none(r.get("preview_team") or r.get("team")),
+                "draft_year": nan_to_none(r.get("draft_year")),
+                "draft_round": nan_to_none(r.get("draft_round")),
+                "draft_pick": nan_to_none(r.get("draft_pick")),
+                "college": nan_to_none(r.get("college")),
+                "preview_status": nan_to_none(r.get("preview_status")),
+                "preview_confidence": nan_to_none(r.get("preview_confidence")),
+                "needs_validation": truthy(r.get("needs_validation")),
+                "pre_draft_grade": None,
+                "projected_yr1_3_grade": None,
+                "recruiting_stars": None,
+            })
+        return {
+            "count": len(players),
+            "source": "players_preview_2026",
+            "warning": "2026 preview rookies. Projection model scores are not available for this full class yet.",
+            "players": players,
+        }
+
     rk = _DATA.get("rookie", pd.DataFrame())
     if rk.empty:
         return {"count": 0, "players": []}
@@ -1256,8 +1296,54 @@ def rookies(
 
 
 @app.get("/teams")
-def list_teams():
-    """List all 32 teams ranked by gap score (closest to championship template = #1)."""
+def list_teams(season: int = Query(2026, description="2026 preview or 2024 model")):
+    """List teams. 2026 uses preview roster coverage; 2024 uses model gap scores."""
+    if int(season) == 2026:
+        preview = _DATA.get("players_preview_2026")
+        if preview is None or preview.empty:
+            return {"teams": [], "warning": "2026 preview index not loaded"}
+        df = preview[preview["preview_team"].notna()].copy()
+        has_2026_evidence = (
+            df["has_depth_chart_2026"].fillna(False)
+            | df["is_current_rookie"].fillna(False)
+            | df["has_roster_movement_2026"].fillna(False)
+        )
+        df = df[has_2026_evidence].copy()
+        df["is_preview_only_bool"] = ~df["is_in_players_master"].fillna(False)
+        df["is_rookie_bool"] = df["is_current_rookie"].fillna(False)
+        df["is_depth_bool"] = df["has_depth_chart_2026"].fillna(False)
+        df["is_movement_bool"] = df["has_roster_movement_2026"].fillna(False)
+        df["needs_validation_bool"] = df["needs_validation"].fillna(False)
+        df["high_conf_bool"] = df["preview_confidence"].fillna("") == "high"
+        df["medium_conf_bool"] = df["preview_confidence"].fillna("") == "medium"
+        grouped = df.groupby("preview_team").agg(
+            players=("player_key", "count"),
+            high_confidence=("high_conf_bool", "sum"),
+            medium_confidence=("medium_conf_bool", "sum"),
+            preview_only=("is_preview_only_bool", "sum"),
+            rookies=("is_rookie_bool", "sum"),
+            depth_chart_players=("is_depth_bool", "sum"),
+            movement_players=("is_movement_bool", "sum"),
+            needs_validation=("needs_validation_bool", "sum"),
+        ).reset_index().rename(columns={"preview_team": "team"})
+        grouped["preview_strength_score"] = (
+            grouped["high_confidence"] * 1.0
+            + grouped["medium_confidence"] * 0.35
+            + grouped["rookies"] * 0.25
+            - grouped["needs_validation"] * 0.15
+        ).round(1)
+        grouped = grouped.sort_values("preview_strength_score", ascending=False).reset_index(drop=True)
+        grouped["rank"] = grouped.index + 1
+        return {
+            "season": 2026,
+            "source": "players_preview_2026",
+            "warning": "Preview roster coverage score, not a win projection. Uses current preview/depth/rookie data only.",
+            "teams": [
+                {k: nan_to_none(v) for k, v in row.items()}
+                for row in grouped.to_dict(orient="records")
+            ],
+        }
+
     gaps = _DATA.get("gaps")
     if gaps is None:
         raise HTTPException(status_code=503, detail="Team data not loaded")
@@ -1268,6 +1354,8 @@ def list_teams():
         .assign(rank=lambda df: df.index + 1)
     )
     return {
+        "season": 2024,
+        "source": "roster_optimizer_team_gaps_2024",
         "teams": [
             {
                 "team":           r["team_abbr"],

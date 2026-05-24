@@ -57,8 +57,10 @@ export function fetchRookies({ position, draftYear, limit = 100 } = {}) {
   return req(`/rookies?${p}`)
 }
 
-export function fetchTeams() {
-  return req('/teams')
+export function fetchTeams({ season = 2026 } = {}) {
+  const p = new URLSearchParams()
+  p.set('season', season)
+  return req(`/teams?${p}`)
 }
 
 export function fetchHealth() {

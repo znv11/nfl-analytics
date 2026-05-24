@@ -5,12 +5,12 @@ import StatusBanner from '../components/StatusBanner'
 import TeamBadge from '../components/TeamBadge'
 import { useFetch } from '../hooks/useFetch'
 
-const POSITIONS = ['', 'QB', 'WR', 'RB', 'TE']
+const POSITIONS = ['', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'DB', 'CB', 'S', 'K', 'P']
 
 export default function Rookies() {
   const navigate = useNavigate()
   const [position, setPosition] = useState('')
-  const [draftYear, setDraftYear] = useState('')
+  const [draftYear, setDraftYear] = useState('2025')
 
   const { data, loading, error } = useFetch(
     () => fetchRookies({
@@ -26,7 +26,11 @@ export default function Rookies() {
     <div className="page-container">
       <div className="page-header">
         <h1>Rookie Projections</h1>
-        <p className="sub">Projected year 1-3 grade from the rookie model</p>
+        <p className="sub">
+          {data?.source === 'players_preview_2026'
+            ? '2026 preview rookie class from draft/depth data. Model scores are not available for the full class yet.'
+            : 'Projected year 1-3 grade from the rookie model'}
+        </p>
       </div>
 
       <div className="filter-bar">
@@ -64,9 +68,10 @@ export default function Rookies() {
                   <th>Team</th>
                   <th>Pos</th>
                   <th>Draft</th>
+                  <th>College</th>
                   <th>Pre-Draft</th>
                   <th>Projection</th>
-                  <th>Stars</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -74,16 +79,21 @@ export default function Rookies() {
                   <tr key={`${p.player_name}-${i}`}>
                     <td><span className="rank-num">{i + 1}</span></td>
                     <td>
-                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}>
+                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}>
                         {p.player_name}
                       </span>
                     </td>
                     <td><TeamBadge team={p.team} /></td>
                     <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
-                    <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'}</span></td>
+                    <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'} / P{p.draft_pick || '-'}</span></td>
+                    <td className="wrap">{p.college || '-'}</td>
                     <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? '-'}</span></td>
                     <td><span className="value-sm">{p.projected_yr1_3_grade?.toFixed?.(1) ?? '-'}</span></td>
-                    <td><span className="mono">{p.recruiting_stars ?? '-'}</span></td>
+                    <td>
+                      <span className={`grade-bucket bucket-${p.needs_validation ? 'depth' : 'strong'}`}>
+                        {p.preview_confidence || p.recruiting_stars || '-'}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

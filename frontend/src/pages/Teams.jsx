@@ -1,20 +1,38 @@
 import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import { useFetch } from '../hooks/useFetch'
 import { fetchTeams } from '../api'
 import StatusBanner from '../components/StatusBanner'
 
 export default function Teams() {
   const navigate = useNavigate()
-  const { data, loading, error } = useFetch(fetchTeams, [])
+  const [season, setSeason] = useState('2026')
+  const { data, loading, error } = useFetch(() => fetchTeams({ season }), [season])
   const teams = data?.teams || []
 
-  const maxAbs = teams.length ? Math.max(...teams.map(t => Math.abs(t.total_gap_score)), 1) : 1
+  const isPreview = Number(data?.season || season) === 2026
+  const scoreKey = isPreview ? 'preview_strength_score' : 'total_gap_score'
+  const maxAbs = teams.length ? Math.max(...teams.map(t => Math.abs(t[scoreKey] || 0)), 1) : 1
 
   return (
     <div className="page-container">
       <div className="page-header">
         <h1>League Overview</h1>
-        <p className="sub">Teams ranked by proximity to championship template — higher is closer (2024)</p>
+        <p className="sub">
+          {isPreview
+            ? '2026 preview roster coverage. This is not a win projection yet.'
+            : 'Teams ranked by proximity to championship template — higher is closer (2024)'}
+        </p>
+      </div>
+
+      <div className="filter-bar">
+        <div className="filter-group">
+          <label>Season View</label>
+          <select value={season} onChange={e => setSeason(e.target.value)}>
+            <option value="2026">2026 Preview</option>
+            <option value="2024">2024 Model</option>
+          </select>
+        </div>
       </div>
 
       {(loading || error || teams.length === 0) ? (
@@ -27,13 +45,16 @@ export default function Teams() {
                 <tr>
                   <th>Rank</th>
                   <th>Team</th>
-                  <th>Gap Score</th>
-                  <th style={{ minWidth: 200 }}>vs. Championship Template</th>
+                  <th>{isPreview ? 'Preview Score' : 'Gap Score'}</th>
+                  {isPreview && <th>Players</th>}
+                  {isPreview && <th>Rookies</th>}
+                  {isPreview && <th>Needs Validation</th>}
+                  <th style={{ minWidth: 200 }}>{isPreview ? 'Coverage' : 'vs. Championship Template'}</th>
                 </tr>
               </thead>
               <tbody>
                 {teams.map((t, i) => {
-                  const gap = t.total_gap_score
+                  const gap = t[scoreKey] || 0
                   const isPos = gap >= 0
                   const barPct = Math.abs(gap) / maxAbs * 100
                   return (
@@ -46,9 +67,12 @@ export default function Teams() {
                       </td>
                       <td>
                         <span className={`gap-val ${isPos ? 'pos' : 'neg'}`}>
-                          {isPos ? '+' : ''}{gap.toFixed(1)}
+                          {isPos ? '+' : ''}{Number(gap).toFixed(1)}
                         </span>
                       </td>
+                      {isPreview && <td>{t.players}</td>}
+                      {isPreview && <td>{t.rookies}</td>}
+                      {isPreview && <td>{t.needs_validation}</td>}
                       <td>
                         <div className="team-rank-bar-wrap">
                           <div className="team-rank-bar-track">
