@@ -11,12 +11,13 @@ const FALLBACK_HISTORICAL_YEARS = Array.from({ length: 25 }, (_, i) => String(20
 export default function Rookies() {
   const navigate = useNavigate()
   const [position, setPosition] = useState('')
-  const [draftYear, setDraftYear] = useState('2026')
+  const [draftYear, setDraftYear] = useState('all')
 
   const { data, loading, error } = useFetch(
     () => fetchRookies({
       position: position || undefined,
       draftYear: /^\d+$/.test(draftYear) ? draftYear : undefined,
+      mode: draftYear === 'all' ? 'historical' : undefined,
     }),
     [position, draftYear]
   )
@@ -32,7 +33,9 @@ export default function Rookies() {
       <div className="page-header">
         <h1>Draft Class</h1>
         <p className="sub">
-          {data?.source === 'draft_class_2026'
+          {draftYear === 'all'
+            ? 'All modeled historical draft classes use the local rookie model, including projected year 1-3 grade where available.'
+            : data?.source === 'draft_class_2026'
             ? '2026 draft prospects from local preview files. Team and pick fields are candidate context until the real draft/rosters are final.'
             : data?.source === 'players_preview_2026'
               ? '2025 draft class shown in 2026 season roster context. Some players are preview-only until official roster data catches up.'
@@ -44,6 +47,7 @@ export default function Rookies() {
         <div className="filter-group">
           <label>Draft Class</label>
           <select value={draftYear} onChange={e => setDraftYear(e.target.value)}>
+            <option value="all">All Historical Draft Classes</option>
             {draftClassYears.map(year => (
               <option key={year} value={year}>{year} Draft Class</option>
             ))}
