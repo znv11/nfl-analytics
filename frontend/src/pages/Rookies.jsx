@@ -21,6 +21,8 @@ export default function Rookies() {
   )
 
   const players = data?.players || []
+  const isProspectBoard = data?.source === 'draft_class_2026'
+  const isCurrentRookieContext = data?.source === 'players_preview_2026'
 
   return (
     <div className="page-container">
@@ -37,24 +39,23 @@ export default function Rookies() {
 
       <div className="filter-bar">
         <div className="filter-group">
+          <label>View</label>
+          <select value={draftYear} onChange={e => setDraftYear(e.target.value)}>
+            <option value="2026">2026 Prospects</option>
+            <option value="2025">2025 Rookies</option>
+            <option value="0">Historical Model</option>
+          </select>
+        </div>
+        <div className="filter-group">
           <label>Position</label>
           <select value={position} onChange={e => setPosition(e.target.value)}>
             <option value="">All</option>
             {POSITIONS.filter(Boolean).map(p => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
-        <div className="filter-group">
-          <label>Draft Year</label>
-          <input
-            type="number"
-            min="2000"
-            max="2030"
-            value={draftYear}
-            onChange={e => setDraftYear(e.target.value)}
-            style={{ width: 100 }}
-          />
-        </div>
       </div>
+
+      {data?.warning && <div className="status info">{data.warning}</div>}
 
       {(loading || error || players.length === 0) ? (
         <StatusBanner loading={loading} error={error} empty={!loading && !error && players.length === 0} />
@@ -66,12 +67,12 @@ export default function Rookies() {
                 <tr>
                   <th>#</th>
                   <th>Player</th>
-                  <th>Team</th>
+                  <th>{isProspectBoard ? 'Candidate Team' : 'Team'}</th>
                   <th>Pos</th>
                   <th>Draft</th>
                   <th>College</th>
-                  <th>Pre-Draft</th>
-                  <th>Projection</th>
+                  {!isProspectBoard && <th>Pre-Draft</th>}
+                  {!isProspectBoard && <th>Projection</th>}
                   <th>Status</th>
                 </tr>
               </thead>
@@ -80,10 +81,7 @@ export default function Rookies() {
                   <tr key={`${p.player_name}-${i}`}>
                     <td><span className="rank-num">{i + 1}</span></td>
                     <td>
-                      <span className="player-link" onClick={() => p.player_key?.startsWith?.('draft:')
-                        ? null
-                        : navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}
-                      >
+                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}>
                         {p.player_name}
                       </span>
                     </td>
@@ -91,11 +89,11 @@ export default function Rookies() {
                     <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
                     <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'} / P{p.draft_pick || '-'}</span></td>
                     <td className="wrap">{p.college || '-'}</td>
-                    <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? '-'}</span></td>
-                    <td><span className="value-sm">{p.projected_yr1_3_grade?.toFixed?.(1) ?? '-'}</span></td>
+                    {!isProspectBoard && <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? 'not modeled'}</span></td>}
+                    {!isProspectBoard && <td><span className="value-sm">{p.projected_yr1_3_grade?.toFixed?.(1) ?? 'not modeled'}</span></td>}
                     <td>
                       <span className={`grade-bucket bucket-${p.needs_validation ? 'depth' : 'strong'}`}>
-                        {p.preview_confidence || p.recruiting_stars || '-'}
+                        {isProspectBoard ? 'prospect' : isCurrentRookieContext ? (p.preview_confidence || '-') : (p.recruiting_stars || '-')}
                       </span>
                     </td>
                   </tr>

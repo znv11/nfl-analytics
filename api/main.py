@@ -166,6 +166,12 @@ def truthy(val) -> bool:
     return bool(val)
 
 
+def slugify(value) -> str:
+    text = "" if value is None else str(value).lower()
+    text = "".join(ch if ch.isalnum() else "-" for ch in text)
+    return "-".join(part for part in text.split("-") if part) or "unknown"
+
+
 def safe_get(row, key, default=None):
     """Get a value from a Series/dict, returning None if missing or NaN."""
     try:
@@ -221,6 +227,33 @@ def _preview_identity(row) -> dict:
         "preview_status": nan_to_none(row.get("preview_status")),
         "preview_confidence": nan_to_none(row.get("preview_confidence")),
         "needs_validation": truthy(row.get("needs_validation")),
+        "result_type": "preview_player" if not truthy(row.get("is_in_players_master")) else "nfl_player",
+    }
+
+
+def _prospect_key(row) -> str:
+    season = int(row.get("season") or 2026)
+    return f"draft:{season}:{slugify(row.get('player_name'))}"
+
+
+def _prospect_identity(row) -> dict:
+    return {
+        "player_key": _prospect_key(row),
+        "player_name": nan_to_none(row.get("player_name")),
+        "position": nan_to_none(row.get("position")),
+        "team": nan_to_none(row.get("team")),
+        "first_season": None,
+        "last_season": None,
+        "is_current": False,
+        "sources": "draft_class_2026",
+        "preview_status": "draft_class_2026",
+        "preview_confidence": "medium",
+        "needs_validation": True,
+        "result_type": "draft_prospect",
+        "college": nan_to_none(row.get("college")),
+        "draft_year": nan_to_none(row.get("season") or 2026),
+        "draft_round": nan_to_none(row.get("round")),
+        "draft_pick": nan_to_none(row.get("pick")),
     }
 
 
@@ -302,6 +335,63 @@ def find_preview_player(query: str):
         return None
     _, _, idx = matches[0]
     return preview.iloc[idx]
+
+
+def find_draft_prospect(query: str):
+    prospects = _DATA.get("draft_class_2026")
+    if prospects is None or prospects.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = prospects[prospects.apply(lambda row: _prospect_key(row) == q, axis=1)]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    q_lower = q.lower()
+    exact = prospects[prospects["player_name"].fillna("").astype(str).str.lower() == q_lower]
+    if not exact.empty:
+        return exact.sort_values(["round", "pick"], na_position="last").iloc[0]
+
+    search = (
+        prospects["player_name"].fillna("").astype(str) + " "
+        + prospects["position"].fillna("").astype(str) + " "
+        + prospects["category"].fillna("").astype(str) + " "
+        + prospects["college"].fillna("").astype(str)
+    ).str.lower()
+    contains = prospects[search.str.contains(q_lower, case=False, regex=False)]
+    if not contains.empty:
+        return contains.sort_values(["round", "pick", "player_name"], na_position="last").iloc[0]
+
+    matches = process.extract(q_lower, search.tolist(), scorer=fuzz.token_sort_ratio, limit=1, score_cutoff=55)
+    if not matches:
+        return None
+    _, _, idx = matches[0]
+    return prospects.iloc[idx]
+
+
+def _prospect_details(row) -> dict:
+    return {
+        "version": "2026-draft-class",
+        "draft_year": nan_to_none(row.get("season") or 2026),
+        "candidate_team": nan_to_none(row.get("team")),
+        "candidate_round": nan_to_none(row.get("round")),
+        "candidate_pick": nan_to_none(row.get("pick")),
+        "position": nan_to_none(row.get("position")),
+        "position_group": nan_to_none(row.get("category")),
+        "college": nan_to_none(row.get("college")),
+        "height": nan_to_none(row.get("ht")),
+        "weight": nan_to_none(row.get("wt")),
+        "forty": nan_to_none(row.get("forty")),
+        "bench": nan_to_none(row.get("bench")),
+        "vertical": nan_to_none(row.get("vertical")),
+        "broad_jump": nan_to_none(row.get("broad_jump")),
+        "cone": nan_to_none(row.get("cone")),
+        "shuttle": nan_to_none(row.get("shuttle")),
+        "preview_confidence": "medium",
+        "needs_validation": True,
+        "source": "rookies_candidate_2026_draft_preview.csv",
+        "warning": "2026 draft prospect/candidate context. Candidate team and pick are not final NFL roster truth.",
+    }
 
 
 def _preview_details(row) -> dict:
@@ -578,14 +668,17 @@ def player_search(
 ):
     """Autocomplete/search across the local all-player index."""
     preview = _DATA.get("players_preview_2026")
+    prospects = _DATA.get("draft_class_2026")
     players = preview if preview is not None and not preview.empty else _DATA.get("players")
-    if players is None or players.empty:
+    if (players is None or players.empty) and (prospects is None or prospects.empty):
         return {"query": q, "count": 0, "players": []}
 
     query = q.strip().lower()
+    result = []
     if not query:
         pool = players.sort_values(["is_current_local", "last_season"], ascending=[False, False])
         rows = pool.head(limit)
+        result = [_preview_identity(row) if "preview_status" in players.columns else _player_identity(row) for _, row in rows.iterrows()]
     else:
         search = players["search_text"].fillna("").astype(str)
         contains = players[search.str.contains(query, case=False, regex=False)]
@@ -601,16 +694,54 @@ def player_search(
                 na_position="last",
             ).head(limit)
 
-    if "preview_status" in players.columns:
-        result = [_preview_identity(row) for _, row in rows.head(limit).iterrows()]
-    else:
-        result = [_player_identity(row) for _, row in rows.head(limit).iterrows()]
+        if "preview_status" in players.columns:
+            result.extend(_preview_identity(row) for _, row in rows.head(limit).iterrows())
+        else:
+            result.extend(_player_identity(row) for _, row in rows.head(limit).iterrows())
+
+        if prospects is not None and not prospects.empty:
+            prospect_search = (
+                prospects["player_name"].fillna("").astype(str) + " "
+                + prospects["position"].fillna("").astype(str) + " "
+                + prospects["category"].fillna("").astype(str) + " "
+                + prospects["college"].fillna("").astype(str)
+            ).str.lower()
+            prospect_contains = prospects[prospect_search.str.contains(query, case=False, regex=False)]
+            if prospect_contains.empty:
+                matches = process.extract(query, prospect_search.tolist(), scorer=fuzz.token_sort_ratio, limit=limit, score_cutoff=55)
+                idxs = [idx for _, score, idx in matches]
+                prospect_rows = prospects.iloc[idxs] if idxs else prospects.iloc[[]]
+            else:
+                prospect_rows = prospect_contains.sort_values(["round", "pick", "player_name"], na_position="last").head(limit)
+            result.extend(_prospect_identity(row) for _, row in prospect_rows.head(limit).iterrows())
+
+        priority = {"draft_prospect": 0, "nfl_player": 1, "preview_player": 2}
+        result = sorted(
+            {item["player_key"]: item for item in result}.values(),
+            key=lambda item: (
+                priority.get(item.get("result_type"), 3),
+                item.get("draft_round") if item.get("draft_round") is not None else 99,
+                item.get("draft_pick") if item.get("draft_pick") is not None else 999,
+                item.get("player_name") or "",
+            ),
+        )[:limit]
     return {"query": q, "count": len(result), "players": result}
 
 
 @app.get("/players/{player_key}")
 def player_profile(player_key: str):
     """Canonical player profile from the local index."""
+    prospect = find_draft_prospect(player_key)
+    if prospect is not None:
+        return {
+            **_prospect_identity(prospect),
+            "source": "draft_prospect",
+            "season": 2026,
+            "data_coverage": {},
+            "seasons": [],
+            "prospect_details": _prospect_details(prospect),
+        }
+
     row = find_player_index(player_key)
     if row is None:
         preview = find_preview_player(player_key)
@@ -652,6 +783,41 @@ def player_report(name: str):
 
     row, source = find_player(name)
     if row is None:
+        prospect = find_draft_prospect(name)
+        if prospect is not None:
+            return {
+                "player_key": _prospect_key(prospect),
+                "player_name": nan_to_none(prospect.get("player_name")),
+                "team": nan_to_none(prospect.get("team")),
+                "position": nan_to_none(prospect.get("position")),
+                "source": "draft_prospect",
+                "season": 2026,
+                "internal_grade": None,
+                "availability_risk": None,
+                "contract_value": {
+                    "cap_hit_m": None,
+                    "predicted_cap_m": None,
+                    "surplus_m": None,
+                    "confidence_tier": "Draft prospect",
+                    "snap_cred": None,
+                    "total_snaps": None,
+                    "years_exp": None,
+                },
+                "performance": {},
+                "pff_advanced": {},
+                "ngs_tracking": {},
+                "ol_blocking": {},
+                "scheme_fit": {},
+                "recruiting": {},
+                "college": {"college": nan_to_none(prospect.get("college"))} if prospect.get("college") else {},
+                "injury_risk": {},
+                "contract_structure": {},
+                "rookie_projection": None,
+                "data_coverage": {},
+                "seasons": [],
+                "prospect_details": _prospect_details(prospect),
+            }
+
         indexed = find_player_index(name)
         if indexed is None:
             preview = find_preview_player(name)
@@ -1222,7 +1388,8 @@ def rookies(
     limit:      int           = Query(50, le=200, ge=1),
 ):
     """Draft class / rookie view. 2026 is prospects; 2025 is current rookies."""
-    if int(draft_year or 2026) == 2026:
+    selected_year = 2026 if draft_year is None else int(draft_year)
+    if selected_year == 2026:
         candidates = _DATA.get("draft_class_2026", pd.DataFrame())
         if candidates.empty:
             return {"count": 0, "source": "draft_class_2026", "players": []}
@@ -1263,7 +1430,7 @@ def rookies(
         }
 
     preview = _DATA.get("players_preview_2026", pd.DataFrame())
-    use_preview = int(draft_year) == 2025
+    use_preview = selected_year == 2025
     if use_preview and not preview.empty:
         df = preview[preview["is_current_rookie"].fillna(False)].copy()
         if position:

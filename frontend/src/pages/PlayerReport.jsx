@@ -157,6 +157,52 @@ function PreviewDetailsCard({ details }) {
   )
 }
 
+function ProspectDetailsCard({ details }) {
+  if (!details) return null
+
+  const measurables = [
+    ['Ht', details.height],
+    ['Wt', details.weight],
+    ['40', details.forty],
+    ['Bench', details.bench],
+    ['Vert', details.vertical],
+    ['Broad', details.broad_jump],
+    ['Cone', details.cone],
+    ['Shuttle', details.shuttle],
+  ].filter(([, value]) => value != null && value !== '')
+
+  return (
+    <div className="card preview-card">
+      <div className="card-header">
+        <span className="card-title">2026 Draft Prospect</span>
+        <span className="text-muted">candidate context</span>
+      </div>
+      <div className="preview-grid">
+        <div>
+          <span className="label">Candidate Slot</span>
+          <span className="value-sm">
+            R{details.candidate_round || '-'} / P{details.candidate_pick || '-'} / {details.candidate_team || '-'}
+          </span>
+        </div>
+        <div>
+          <span className="label">College</span>
+          <span className="value-sm">{details.college || '-'}</span>
+        </div>
+        <div>
+          <span className="label">Group</span>
+          <span className="value-sm">{details.position_group || details.position || '-'}</span>
+        </div>
+      </div>
+      {measurables.length > 0 && (
+        <div className="coverage-tags" style={{ marginTop: 14 }}>
+          {measurables.map(([label, value]) => <span key={label}>{label}: {value}</span>)}
+        </div>
+      )}
+      <div className="preview-sources">{details.warning}</div>
+    </div>
+  )
+}
+
 export default function PlayerReport() {
   const { name } = useParams()
   const { data, loading, error } = useFetch(() => fetchPlayer(name), [name])
@@ -172,6 +218,7 @@ export default function PlayerReport() {
   return (
     <div className="page-container">
       <PlayerHero data={data} />
+      <ProspectDetailsCard details={data.prospect_details} />
       <PreviewDetailsCard details={data.preview_details} />
       <InternalGradeCard grade={data.internal_grade} />
       <AvailabilityRiskCard risk={data.availability_risk} />

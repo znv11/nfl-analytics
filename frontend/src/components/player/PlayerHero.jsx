@@ -23,6 +23,9 @@ export default function PlayerHero({ data }) {
               {data.preview_details.preview_status?.replaceAll('_', ' ') || '2026 preview'}
             </span>
           )}
+          {data.prospect_details && (
+            <span className="preview-chip preview-chip-warn">2026 draft prospect</span>
+          )}
         </div>
       </div>
       <div className="player-hero-right">

@@ -10,7 +10,7 @@ export default function Nav() {
       <div className="nav-links">
         <NavLink to="/rankings" className={({ isActive }) => isActive ? 'active' : ''}>Rankings</NavLink>
         <NavLink to="/teams"    className={({ isActive }) => isActive ? 'active' : ''}>Teams</NavLink>
-        <NavLink to="/rookies"  className={({ isActive }) => isActive ? 'active' : ''}>Rookies</NavLink>
+        <NavLink to="/rookies"  className={({ isActive }) => isActive ? 'active' : ''}>Draft</NavLink>
       </div>
       <div className="nav-search">
         <SearchBar placeholder="Search player..." variant="compact" />

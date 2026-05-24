@@ -105,10 +105,12 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
                   {player.position || 'UNK'} - {player.team || 'FA'} - {player.first_season || '-'}-{player.last_season || '-'}
                 </span>
               </span>
-              {player.preview_status?.includes('preview_only') ? (
+              {player.result_type === 'draft_prospect' ? (
+                <span className="suggestion-preview">Prospect</span>
+              ) : player.result_type === 'preview_player' || player.preview_status?.includes('preview_only') ? (
                 <span className="suggestion-preview">Preview</span>
               ) : player.preview_status?.includes('rookie') ? (
-                <span className="suggestion-preview">Rookie</span>
+                <span className="suggestion-preview">2025 Rookie</span>
               ) : player.is_current ? (
                 <span className="suggestion-current">Current</span>
               ) : null}

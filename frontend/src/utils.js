@@ -60,5 +60,6 @@ export function positionSide(source) {
   if (source === 'ol') return 'O-Line'
   if (source === 'preview_2026') return '2026 Preview'
   if (source === 'player_index') return 'Index'
+  if (source === 'draft_prospect') return 'Draft Prospect'
   return source || '—'
 }

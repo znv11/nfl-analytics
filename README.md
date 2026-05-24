@@ -12,6 +12,7 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 - **Internal grades** — position-aware local grade v1 for current and historical players
 - **Availability risk** — historical games-played based availability risk prototype
 - **2026 preview index** — additive search/profile layer for current rookies, depth-chart players, free agents, and UDFAs without mutating the trusted player index
+- **2026 draft board** — prospect search/profile view for the candidate 2026 class, kept separate from 2025 rookies and NFL roster truth
 - **Player intelligence reports** — single endpoint returns the best available local data for modeled and index-only players
 
 ## Stack
@@ -73,11 +74,11 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 ```
 GET /player/{name}     Full player report — fuzzy name match, works with partial names
 GET /players/search    Player autocomplete/search from local player index
+GET /rookies           Draft/prospect board by year; 2026 prospects, 2025 current rookies, historical model
 GET /internal-rankings Internal grade v1 rankings
 GET /team-strength     Early team strength v0 rankings
 GET /rankings          Surplus value rankings — filter by position, team, side, confidence
 GET /team/{abbr}       Team roster audit vs championship template
-GET /rookies           Rookie projections — filter by position, draft year
 GET /teams             All 32 teams ranked by roster gap score
 GET /health            Data load status
 ```

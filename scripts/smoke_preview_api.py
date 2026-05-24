@@ -36,6 +36,7 @@ def main() -> None:
         "/players/search?q=cam%20war&limit=3": "Cam Ward",
         "/players/search?q=travis%20hun&limit=3": "Travis Hunter",
         "/players/search?q=aamaris&limit=3": "Aamaris Brown",
+        "/players/search?q=fernando%20mendoza&limit=3": "Fernando Mendoza",
     }
     for path, expected_name in searches.items():
         data = assert_ok(client, path)
@@ -54,6 +55,20 @@ def main() -> None:
     preview = assert_ok(client, "/player/preview%3A2026%3Aaamaris-brown")
     if preview.get("source") != "preview_2026":
         raise AssertionError("Aamaris Brown should resolve as preview_2026")
+
+    prospect = assert_ok(client, "/player/Fernando%20Mendoza")
+    if prospect.get("source") != "draft_prospect":
+        raise AssertionError("Fernando Mendoza should resolve as draft_prospect")
+
+    draft = assert_ok(client, "/rookies?draft_year=2026&limit=5")
+    names = [p.get("player_name") for p in draft.get("players", [])]
+    if "Fernando Mendoza" not in names or "Jeremiyah Love" not in names:
+        raise AssertionError(f"2026 draft board missing expected prospects; got {names}")
+
+    rookies = assert_ok(client, "/rookies?draft_year=2025&limit=5")
+    names = [p.get("player_name") for p in rookies.get("players", [])]
+    if "Cam Ward" not in names:
+        raise AssertionError(f"2025 rookie view missing Cam Ward; got {names}")
 
     print("Preview API smoke checks passed.")
 
