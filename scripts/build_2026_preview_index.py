@@ -22,6 +22,15 @@ DERIVED = ROOT / "data" / "derived"
 PREVIEW_ROOT = DERIVED / "2026_preview"
 REPORTS = ROOT / "data" / "reports"
 
+TEAM_SOURCE_PRIORITY = {
+    "players_master": 10,
+    "si_udfa_tracker": 40,
+    "footballdb_free_agents": 50,
+    "current_rookies_2025_draft_preview": 70,
+    "nfl.com_transactions": 80,
+    "depth_charts_2026": 90,
+}
+
 
 def norm_name(value) -> str:
     text = "" if value is None or pd.isna(value) else str(value)
@@ -59,7 +68,27 @@ def add_source(row: dict, source: str) -> None:
     row["preview_sources"] = "|".join(sorted(sources))
 
 
+def set_preview_team(row: dict, team, source: str) -> None:
+    if team is None or pd.isna(team):
+        return
+    team = str(team)
+    priority = TEAM_SOURCE_PRIORITY.get(source, 30)
+    evidence = row.setdefault("_team_evidence", {})
+    evidence.setdefault(team, set()).add(source)
+
+    current_priority = row.get("_preview_team_priority", 0) or 0
+    if not row.get("preview_team") or priority >= current_priority:
+        row["preview_team"] = team
+        row["team"] = team
+        row["preview_team_source"] = source
+        row["_preview_team_priority"] = priority
+
+
 def choose_confidence(row: dict) -> str:
+    if row.get("team_conflict_2026") or row.get("needs_validation"):
+        if row.get("is_in_players_master") and row.get("has_depth_chart_2026"):
+            return "medium"
+        return "low"
     if row.get("is_in_players_master") and row.get("has_depth_chart_2026"):
         return "high"
     if row.get("is_in_players_master") or row.get("is_current_rookie"):
@@ -111,6 +140,9 @@ def base_rows(players: pd.DataFrame) -> dict[str, dict]:
             "team_conflict_2026": False,
             "needs_validation": False,
             "preview_sources": "players_master",
+            "preview_team_source": "players_master",
+            "_preview_team_priority": TEAM_SOURCE_PRIORITY["players_master"],
+            "_team_evidence": {p.get("latest_team"): {"players_master"}} if p.get("latest_team") else {},
             "draft_year": None,
             "draft_round": None,
             "draft_pick": None,
@@ -155,6 +187,9 @@ def ensure_preview_row(rows: dict[str, dict], player_name: str, key: str | None 
             "team_conflict_2026": False,
             "needs_validation": True,
             "preview_sources": "",
+            "preview_team_source": None,
+            "_preview_team_priority": 0,
+            "_team_evidence": {},
             "draft_year": None,
             "draft_round": None,
             "draft_pick": None,
@@ -202,8 +237,7 @@ def main() -> None:
         item["is_current_rookie"] = True
         item["needs_validation"] = not bool(item.get("is_in_players_master"))
         item["position"] = item.get("position") or r.get("position")
-        item["team"] = item.get("team") or r.get("team")
-        item["preview_team"] = r.get("team") or item.get("preview_team")
+        set_preview_team(item, r.get("team"), "current_rookies_2025_draft_preview")
         item["draft_year"] = r.get("draft_year") or r.get("season") or 2025
         item["draft_round"] = r.get("draft_round") or r.get("round")
         item["draft_pick"] = r.get("draft_ovr") or r.get("pick")
@@ -219,12 +253,7 @@ def main() -> None:
         item["has_depth_chart_2026"] = True
         item["needs_validation"] = not bool(item.get("is_in_players_master"))
         item["position"] = item.get("position") or r.get("position")
-        new_team = r.get("team")
-        if new_team and not pd.isna(new_team):
-            if item.get("preview_team") and item.get("preview_team") != new_team:
-                item["team_conflict_2026"] = True
-            item["preview_team"] = new_team
-            item["team"] = new_team
+        set_preview_team(item, r.get("team"), "depth_charts_2026")
         add_source(item, "depth_charts_2026")
 
     for _, r in movement.iterrows():
@@ -238,12 +267,23 @@ def main() -> None:
         item["position"] = item.get("position") or r.get("position")
         item["college"] = item.get("college") or r.get("college")
         new_team = r.get("team") or r.get("new_team")
-        if new_team and not pd.isna(new_team):
-            if item.get("preview_team") and item.get("preview_team") != new_team:
-                item["team_conflict_2026"] = True
-            item["preview_team"] = new_team
-            item["team"] = new_team
-        add_source(item, str(r.get("source") or "roster_movement_preview_2026"))
+        source = str(r.get("source") or "roster_movement_preview_2026")
+        set_preview_team(item, new_team, source)
+        add_source(item, source)
+
+    for item in rows.values():
+        evidence = item.get("_team_evidence", {})
+        preview_teams = {team: sorted(sources) for team, sources in evidence.items() if team and team != item.get("latest_local_team")}
+        all_non_local_teams = sorted(preview_teams)
+        item["team_evidence_2026"] = json.dumps(preview_teams, sort_keys=True)
+        item["team_conflict_2026"] = len(all_non_local_teams) > 1
+        item["needs_validation"] = bool(
+            item.get("needs_validation")
+            or item.get("team_conflict_2026")
+            or (not item.get("is_in_players_master"))
+        )
+        item.pop("_team_evidence", None)
+        item.pop("_preview_team_priority", None)
 
     output = pd.DataFrame(rows.values())
     output["preview_status"] = output.apply(lambda r: choose_status(r.to_dict()), axis=1)

@@ -34,6 +34,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Internal grade v1: 6,301 players
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,854 rows, including 753 preview-only players
+- Preview validation: 1,409 rows need validation, with 8 remaining team conflicts after source-priority cleanup
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
 
@@ -96,6 +97,8 @@ scripts/
   pull_*.py                Data ingestion (nflverse, PFF, college, contracts, external)
   build_*.py               Master dataset construction (v3 → v4 → v5)
   build_2026_preview_index.py  Additive 2026 preview search/profile index
+  audit_2026_preview_index.py  Preview validation report and samples
+  smoke_preview_api.py     Fast API/search smoke checks
   train_model*.py          Model training
   player_report.py         Player intelligence report generator
   team_audit.py            Team roster gap analysis
@@ -127,4 +130,5 @@ Useful local reports live under `data/reports/`:
 - `model_suite_v1.md`
 - `external_data_probe_2026.md`
 - `players_preview_2026_report.md`
+- `players_preview_2026_validation.md`
 - `session_handoff_2026-05-23.md`
