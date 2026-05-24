@@ -115,6 +115,113 @@ function DataCoverageCard({ data }) {
   )
 }
 
+function num(value) {
+  if (value == null || Number.isNaN(Number(value))) return '-'
+  return Math.round(Number(value)).toLocaleString()
+}
+
+function moneyM(value) {
+  if (value == null || Number.isNaN(Number(value))) return '-'
+  return `$${Number(value).toFixed(1)}M`
+}
+
+function CareerStatsCard({ career }) {
+  if (!career || (!career.regular_season?.length && !career.postseason?.length)) return null
+  const regular = career.regular_season || []
+  const postseason = career.postseason || []
+  const totals = career.totals || {}
+
+  const table = (title, rows) => rows.length > 0 && (
+    <div style={{ marginTop: 14 }}>
+      <div className="surplus-col-title">{title}</div>
+      <div className="table-wrap compact-history">
+        <table>
+          <thead>
+            <tr>
+              <th>Season</th>
+              <th>Team</th>
+              <th>G</th>
+              <th>Pass Yds</th>
+              <th>Pass TD</th>
+              <th>INT</th>
+              <th>Rush Yds</th>
+              <th>Rec</th>
+              <th>Rec Yds</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...rows].reverse().map(row => (
+              <tr key={`${title}-${row.season}-${row.team}`}>
+                <td>{row.season}</td>
+                <td>{row.team || '-'}</td>
+                <td>{row.games ?? '-'}</td>
+                <td>{num(row.passing_yards)}</td>
+                <td>{num(row.passing_tds)}</td>
+                <td>{num(row.interceptions)}</td>
+                <td>{num(row.rushing_yards)}</td>
+                <td>{num(row.receptions)}</td>
+                <td>{num(row.receiving_yards)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Career Stats</span>
+        <span className="text-muted">{career.source ? 'local nflverse weekly' : 'not loaded'}</span>
+      </div>
+      <div className="card-grid card-grid-3">
+        <div className="card-field">
+          <span className="label">Regular Games</span>
+          <span className="value-lg">{totals.regular_season?.games ?? 0}</span>
+        </div>
+        <div className="card-field">
+          <span className="label">Playoff Games</span>
+          <span className="value-lg">{totals.postseason?.games ?? 0}</span>
+        </div>
+        <div className="card-field">
+          <span className="label">Regular Pass Yards</span>
+          <span className="value-lg">{num(totals.regular_season?.passing_yards)}</span>
+        </div>
+      </div>
+      {table('Regular Season', regular)}
+      {table('Playoffs', postseason)}
+      {career.coverage_note && <div className="preview-sources">{career.coverage_note}</div>}
+    </div>
+  )
+}
+
+function CurrentContractCard({ contract }) {
+  if (!contract) return null
+  const year = contract.active_year || {}
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Current Contract</span>
+        <span className="text-muted">{contract.has_2026_contract ? '2026 loaded' : 'no 2026 year found'}</span>
+      </div>
+      <div className="card-grid card-grid-3" style={{ marginBottom: 16 }}>
+        <div className="card-field"><span className="label">Team</span><span className="value-lg">{contract.team || '-'}</span></div>
+        <div className="card-field"><span className="label">Value</span><span className="value-lg">{moneyM(contract.value_m)}</span></div>
+        <div className="card-field"><span className="label">APY</span><span className="value-lg">{moneyM(contract.apy_m)}</span></div>
+      </div>
+      <div className="stat-strip">
+        <div className="stat"><span className="label">Signed</span><span className="value-sm">{contract.year_signed || '-'}</span></div>
+        <div className="stat"><span className="label">Years</span><span className="value-sm">{contract.years || '-'}</span></div>
+        <div className="stat"><span className="label">Guaranteed</span><span className="value-sm">{moneyM(contract.guaranteed_m)}</span></div>
+        {year.year && <div className="stat"><span className="label">{year.year} Cap</span><span className="value-sm">{moneyM(year.cap_number)}</span></div>}
+        {year.year && <div className="stat"><span className="label">{year.year} Cash</span><span className="value-sm">{moneyM(year.cash_paid)}</span></div>}
+      </div>
+    </div>
+  )
+}
+
 function PreviewDetailsCard({ details }) {
   if (!details) return null
   const flags = [
@@ -223,6 +330,8 @@ export default function PlayerReport() {
       <InternalGradeCard grade={data.internal_grade} />
       <AvailabilityRiskCard risk={data.availability_risk} />
       <DataCoverageCard data={data} />
+      <CareerStatsCard career={data.career_stats} />
+      <CurrentContractCard contract={data.current_contract} />
       <ContractCard cv={data.contract_value} />
       <PerformanceCard perf={data.performance} />
       <AdvancedStatsCard

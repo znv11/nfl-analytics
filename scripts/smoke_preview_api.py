@@ -47,6 +47,18 @@ def main() -> None:
     brady = assert_ok(client, "/player/Tom%20Brady")
     if brady.get("preview_details") is not None:
         raise AssertionError("Tom Brady should not have 2026 preview details")
+    brady_career = brady.get("career_stats", {})
+    if len(brady_career.get("regular_season", [])) < 20:
+        raise AssertionError("Tom Brady should expose full regular-season career rows")
+    if brady_career.get("totals", {}).get("postseason", {}).get("games", 0) < 40:
+        raise AssertionError("Tom Brady should expose local playoff career rows")
+
+    milton = assert_ok(client, "/player/Milton%20Williams")
+    contract = milton.get("current_contract", {})
+    if contract.get("team") != "Patriots" or not contract.get("has_2026_contract"):
+        raise AssertionError(f"Milton Williams current contract should be Patriots/2026; got {contract}")
+    if contract.get("active_year", {}).get("cap_number") != 28.5:
+        raise AssertionError(f"Milton Williams 2026 cap should be 28.5M; got {contract.get('active_year')}")
 
     cam = assert_ok(client, "/player/Cam%20Ward")
     if not cam.get("preview_details", {}).get("is_current_rookie"):
@@ -69,6 +81,13 @@ def main() -> None:
     names = [p.get("player_name") for p in rookies.get("players", [])]
     if "Cam Ward" not in names:
         raise AssertionError(f"2025 rookie view missing Cam Ward; got {names}")
+
+    team_2026 = assert_ok(client, "/team/NE?season=2026")
+    if team_2026.get("source") != "players_preview_2026" or team_2026.get("season") != 2026:
+        raise AssertionError(f"2026 team page should stay in preview mode; got {team_2026.get('source')} {team_2026.get('season')}")
+    team_2024 = assert_ok(client, "/team/NE?season=2024")
+    if team_2024.get("season") != 2024:
+        raise AssertionError("2024 team page should still expose the 2024 model")
 
     print("Preview API smoke checks passed.")
 

@@ -61,7 +61,7 @@ export default function Teams() {
                     <tr key={t.team}>
                       <td><span className="rank-num">#{t.rank}</span></td>
                       <td>
-                        <span className="player-link" onClick={() => navigate(`/team/${t.team}`)}>
+                        <span className="player-link" onClick={() => navigate(`/team/${t.team}?season=${season}`)}>
                           {t.team}
                         </span>
                       </td>

@@ -25,8 +25,10 @@ export function searchPlayers(query, limit = 8) {
   return req(`/players/search?${p}`)
 }
 
-export function fetchTeam(abbr) {
-  return req(`/team/${encodeURIComponent(abbr)}`)
+export function fetchTeam(abbr, { season = 2026 } = {}) {
+  const p = new URLSearchParams()
+  p.set('season', season)
+  return req(`/team/${encodeURIComponent(abbr)}?${p}`)
 }
 
 export function fetchRankings({ position, side, team, minConfidence, season = 2024, limit = 100 } = {}) {

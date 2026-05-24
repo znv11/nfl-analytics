@@ -9,7 +9,7 @@ export default function ContractCard({ cv }) {
   return (
     <div className="card">
       <div className="card-header">
-        <span className="card-title">Contract Value</span>
+        <span className="card-title">Contract Value Model{cv.model_season ? ` (${cv.model_season})` : ''}</span>
         <ConfidenceBadge tier={cv.confidence_tier} />
       </div>
 
@@ -48,6 +48,7 @@ export default function ContractCard({ cv }) {
           </div>
         )}
       </div>
+      {cv.note && <div className="preview-sources">{cv.note}</div>}
     </div>
   )
 }
