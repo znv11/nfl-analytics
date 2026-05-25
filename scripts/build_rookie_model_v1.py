@@ -260,6 +260,54 @@ def build_cfbd_features() -> pd.DataFrame:
     return pivot.merge(counts, on="player_name_norm", how="left")
 
 
+def build_recruiting_name_features() -> pd.DataFrame:
+    path = DATA / "external" / "college" / "recruiting_players.csv"
+    df = read_csv(path)
+    if df.empty or "name" not in df.columns:
+        return pd.DataFrame()
+    df = df.copy()
+    df["player_name_norm"] = df["name"].map(normalize_name)
+    for col in ["year", "recruit_year", "ranking", "stars", "rating", "height", "weight"]:
+        if col in df.columns:
+            df[col] = num(df[col])
+    sort_cols = [col for col in ["rating", "stars", "ranking"] if col in df.columns]
+    ascending = [False if col != "ranking" else True for col in sort_cols]
+    if sort_cols:
+        df = df.sort_values(sort_cols, ascending=ascending, na_position="last")
+    df = df.drop_duplicates("player_name_norm")
+    rename = {
+        "year": "recruiting_year_name",
+        "recruit_year": "recruit_year_name",
+        "ranking": "recruiting_ranking_name",
+        "stars": "recruiting_stars_name",
+        "rating": "recruiting_rating_name",
+        "height": "recruiting_height_inches",
+        "weight": "recruiting_weight",
+        "committedTo": "recruiting_committed_to",
+        "school": "recruiting_high_school",
+        "position": "recruiting_position",
+        "stateProvince": "recruiting_state",
+    }
+    keep = ["player_name_norm", *[col for col in rename if col in df.columns]]
+    return df[keep].rename(columns=rename)
+
+
+def fill_recruiting_from_name(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    for target, source in [
+        ("recruiting_stars", "recruiting_stars_name"),
+        ("recruiting_rating", "recruiting_rating_name"),
+        ("recruiting_ranking", "recruiting_ranking_name"),
+        ("recruit_year", "recruit_year_name"),
+    ]:
+        if source not in out.columns:
+            continue
+        if target not in out.columns:
+            out[target] = np.nan
+        out[target] = out[target].combine_first(out[source])
+    return out
+
+
 def build_training_table() -> tuple[pd.DataFrame, dict]:
     draft = read_csv(DATA / "nflverse" / "nfl_draft_picks.csv")
     grades = read_csv(DERIVED / "internal_player_grades_v1.csv")
@@ -268,6 +316,7 @@ def build_training_table() -> tuple[pd.DataFrame, dict]:
     ppa = read_csv(MODELS / "college_ppa_features.csv")
     pff = build_pff_features()
     cfbd = build_cfbd_features()
+    recruiting_names = build_recruiting_name_features()
 
     required = [draft, grades]
     if any(df.empty for df in required):
@@ -295,6 +344,9 @@ def build_training_table() -> tuple[pd.DataFrame, dict]:
     for feature_df in [pff, cfbd]:
         if not feature_df.empty:
             df = df.merge(feature_df, on="player_name_norm", how="left")
+    if not recruiting_names.empty:
+        df = df.merge(recruiting_names, on="player_name_norm", how="left")
+        df = fill_recruiting_from_name(df)
 
     if "ht" in df.columns:
         df["height_inches"] = df["ht"].map(height_to_inches)
@@ -312,6 +364,7 @@ def build_training_table() -> tuple[pd.DataFrame, dict]:
         "training_rows_with_target": int(df["target_internal_grade_v1"].notna().sum()),
         "pff_feature_players": int(len(pff)),
         "cfbd_feature_players": int(len(cfbd)),
+        "recruiting_name_feature_players": int(len(recruiting_names)),
         "combine_matches": int(df["has_combine"].sum()),
         "college_pff_matches": int(df["has_college_pff"].sum()),
         "cfbd_matches": int(df["has_cfbd"].sum()),
@@ -437,14 +490,18 @@ def build_2026_projection_source() -> pd.DataFrame:
 
     pff = build_pff_features()
     cfbd = build_cfbd_features()
+    recruiting_names = build_recruiting_name_features()
     for feature_df in [pff, cfbd]:
         if not feature_df.empty:
             df = df.merge(feature_df, on="player_name_norm", how="left")
+    if not recruiting_names.empty:
+        df = df.merge(recruiting_names, on="player_name_norm", how="left")
+        df = fill_recruiting_from_name(df)
 
     df["has_combine"] = df[["forty", "vertical", "broad_jump", "cone", "shuttle", "wt"]].notna().any(axis=1).astype(float)
     df["has_college_pff"] = df.filter(regex=r"^pff_").notna().any(axis=1).astype(float)
     df["has_cfbd"] = df.filter(regex=r"^cfbd_").notna().any(axis=1).astype(float)
-    df["has_recruiting"] = 0.0
+    df["has_recruiting"] = df.get("recruiting_stars", pd.Series(np.nan, index=df.index)).notna().astype(float)
     return df
 
 
@@ -503,6 +560,7 @@ def project_2026(train_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "with_college_pff_features": int(source["has_college_pff"].sum()),
         "with_cfbd_features": int(source["has_cfbd"].sum()),
         "with_combine_features": int(source["has_combine"].sum()),
+        "with_recruiting_features": int(source["has_recruiting"].sum()),
         "medium_confidence_rows": int((source["projection_confidence_v1"] == "medium").sum()),
         "unreliable_position_target_groups": unreliable_groups,
         "rows_using_draft_capital_prior": int(unreliable_mask.sum()),
@@ -513,7 +571,8 @@ def project_2026(train_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "raw_model_internal_grade_v1", "draft_capital_prior_v1",
         "projection_basis_v1", "projection_confidence_v1", "available_feature_families_v1",
         "missing_feature_families_v1", "has_combine", "has_college_pff",
-        "has_cfbd", "forty", "vertical", "broad_jump", "cone", "shuttle",
+        "has_cfbd", "has_recruiting", "recruiting_stars", "recruiting_rating",
+        "recruiting_ranking", "forty", "vertical", "broad_jump", "cone", "shuttle",
         "wt", "height_inches", "model_version", "warning",
     ]
     return source[[c for c in keep if c in source.columns]].sort_values(
