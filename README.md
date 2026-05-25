@@ -11,6 +11,7 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 - **Team roster audit** — scores each of the 32 teams against a championship-caliber template across the unit grades available in the local gap model
 - **Internal grades** — position-aware local grade v1 for current and historical players
 - **Availability risk** — historical games-played based availability risk prototype
+- **Schedule/rest context** — 2026 team schedule layer with rest differential, short-rest games, preview market wins, and approximate travel load
 - **2026 preview index** — additive search/profile layer for current rookies, depth-chart players, free agents, and UDFAs without mutating the trusted player index
 - **2026 draft board** — prospect search/profile view for the candidate 2026 class, kept separate from 2025 rookies and NFL roster truth
 - **Player intelligence reports** — single endpoint returns the best available local data for modeled and index-only players
@@ -20,7 +21,7 @@ Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the pro
 - **Data**: nflverse, Pro Football Focus, Next Gen Stats, Over the Cap, 538 ELO, college football APIs, Pro Football Reference
 - **Pipeline**: Python (pandas, nfl-data-py), 16-step orchestrated ingestion → master dataset build → feature engineering → model training
 - **Database**: DuckDB central query layer built from local CSV/Parquet files; output stored in `data/master/sports_analytics.duckdb`
-- **Models**: XGBoost surplus models, rookie projection model, internal grade v1, availability risk v0, team strength v0
+- **Models**: XGBoost surplus models, rookie projection model, Rookie/Draft Model v1, internal grade v1, availability risk v0, team strength v0, Team Strength 2026 v1, Team Schedule Context 2026 v1
 - **API**: FastAPI with local player index search and fuzzy fallback matching
 - **Frontend**: React + Vite
 
@@ -38,6 +39,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,854 rows, including 753 preview-only players
 - Preview validation: 1,409 rows need validation, with 8 remaining team conflicts after source-priority cleanup
+- Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
 
@@ -68,6 +70,10 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 **Availability Risk v0** — games-history based availability prototype. This does not use private medical assumptions.
 
 **Team Strength v0** — early team ranking from local internal player grades and availability. Does not yet include live 2026 rosters, injuries, or coaching changes.
+
+**Team Strength 2026 v1** — preview-aware team strength from 2026 preview rosters/depth, internal player grades, availability, rookie priors, and validation penalties. Not a win-total or Super Bowl probability model yet.
+
+**Team Schedule Context 2026 v1** — schedule/rest/travel context from local 2026 schedule rows. Includes market-win context where preview moneylines exist, rest differentials, short-rest games, neutral games, and approximate road travel. This is schedule context, not team quality by itself.
 
 **2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, and validation needs. It does not overwrite `players_master.csv`.
 
@@ -101,6 +107,8 @@ scripts/
   build_*.py               Master dataset construction (v3 → v4 → v5)
   build_2026_preview_index.py  Additive 2026 preview search/profile index
   audit_2026_preview_index.py  Preview validation report and samples
+  build_team_schedule_context_2026_v1.py  Additive 2026 schedule/rest/travel context
+  audit_player_identity.py     Stable player-key / duplicate-name routing audit
   smoke_preview_api.py     Fast API/search smoke checks
   train_model*.py          Model training
   player_report.py         Player intelligence report generator
@@ -134,4 +142,7 @@ Useful local reports live under `data/reports/`:
 - `external_data_probe_2026.md`
 - `players_preview_2026_report.md`
 - `players_preview_2026_validation.md`
+- `rookie_model_v1.md`
+- `team_schedule_context_2026_v1.md`
+- `player_identity_collision_audit.md`
 - `session_handoff_2026-05-23.md`

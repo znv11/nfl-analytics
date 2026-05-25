@@ -112,6 +112,7 @@ def load_data():
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "team_strength": "data/derived/team_strength_v0.csv",
         "team_strength_2026": "data/derived/team_strength_2026_v1.csv",
+        "team_schedule_context_2026": "data/derived/team_schedule_context_2026_v1.csv",
         "rookie_model_v1_2026": "data/derived/rookie_model_v1_2026_projections.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
         "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
@@ -1752,9 +1753,13 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
             1,
         )
         model = _DATA.get("team_strength_2026")
+        schedule_context = _DATA.get("team_schedule_context_2026")
         model_row = pd.DataFrame()
         if model is not None and not model.empty:
             model_row = model[model["team"].astype(str).str.upper() == team]
+        schedule_row = pd.DataFrame()
+        if schedule_context is not None and not schedule_context.empty:
+            schedule_row = schedule_context[schedule_context["team"].astype(str).str.upper() == team]
 
         def preview_player_rows(frame, limit=40):
             out = []
@@ -1794,6 +1799,16 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
                 "dl_score", "lb_score", "db_score", "st_score",
                 "top30_depth_score", "confidence_penalty", "validation_rate",
             ]) if not model_row.empty else {},
+            "schedule_context": row_to_dict(schedule_row.iloc[0], [
+                "schedule_context_rank_2026", "schedule_context_2026_v1",
+                "projected_market_wins_2026", "moneyline_games_2026",
+                "missing_moneyline_games_2026", "avg_implied_win_prob_2026",
+                "avg_spread_team_2026", "home_games_2026", "away_games_2026",
+                "neutral_games_2026", "division_games_2026", "avg_rest_days_2026",
+                "min_rest_days_2026", "net_rest_days_2026", "short_rest_games_2026",
+                "extended_rest_games_2026", "rest_advantage_games_2026",
+                "rest_disadvantage_games_2026", "road_travel_miles_approx_2026",
+            ]) if not schedule_row.empty else {},
             "counts": {
                 "players": int(len(df)),
                 "high_confidence": int(df["high_conf_bool"].sum()),
@@ -2275,6 +2290,7 @@ def list_teams(season: int = Query(2026, description="2026 preview or 2024 model
             - grouped["needs_validation"] * 0.15
         ).round(1)
         model = _DATA.get("team_strength_2026")
+        schedule_context = _DATA.get("team_schedule_context_2026")
         source = "players_preview_2026"
         warning = "Preview roster coverage score, not a win projection. Uses current preview/depth/rookie data only."
         if model is not None and not model.empty:
@@ -2290,6 +2306,18 @@ def list_teams(season: int = Query(2026, description="2026 preview or 2024 model
                 how="left",
                 suffixes=("", "_model"),
             )
+            if schedule_context is not None and not schedule_context.empty:
+                schedule_cols = [
+                    "team", "schedule_context_rank_2026", "schedule_context_2026_v1",
+                    "projected_market_wins_2026", "moneyline_games_2026",
+                    "missing_moneyline_games_2026", "net_rest_days_2026",
+                    "short_rest_games_2026", "road_travel_miles_approx_2026",
+                ]
+                grouped = grouped.merge(
+                    schedule_context[[c for c in schedule_cols if c in schedule_context.columns]],
+                    on="team",
+                    how="left",
+                )
             grouped = grouped.sort_values(
                 ["team_strength_2026_v1", "preview_strength_score"],
                 ascending=[False, False],

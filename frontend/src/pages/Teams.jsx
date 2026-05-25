@@ -48,6 +48,8 @@ export default function Teams() {
                   <th>{isPreview && data?.source === 'team_strength_2026_v1' ? 'Strength' : isPreview ? 'Preview Score' : 'Gap Score'}</th>
                   {isPreview && <th>Players</th>}
                   {isPreview && <th>Rookies</th>}
+                  {isPreview && <th>Schedule</th>}
+                  {isPreview && <th>Market Wins</th>}
                   {isPreview && <th>Needs Validation</th>}
                   <th style={{ minWidth: 200 }}>{isPreview ? 'Coverage' : 'vs. Championship Template'}</th>
                 </tr>
@@ -72,6 +74,8 @@ export default function Teams() {
                       </td>
                       {isPreview && <td>{t.players}</td>}
                       {isPreview && <td>{t.rookies}</td>}
+                      {isPreview && <td>{t.schedule_context_2026_v1 != null ? Number(t.schedule_context_2026_v1).toFixed(1) : '-'}</td>}
+                      {isPreview && <td>{t.projected_market_wins_2026 != null ? Number(t.projected_market_wins_2026).toFixed(1) : '-'}</td>}
                       {isPreview && <td>{t.needs_validation}</td>}
                       <td>
                         <div className="team-rank-bar-wrap">

@@ -148,6 +148,7 @@ export default function TeamDetail() {
       roster_preview = [],
       rookies = [],
       needs_validation = [],
+      schedule_context = {},
       warning,
     } = data
     return (
@@ -184,6 +185,23 @@ export default function TeamDetail() {
             <div className="card-field"><span className="label">DB</span><span className="value-lg">{model_components.db_score ?? '-'}</span></div>
           </div>
         </div>
+
+        {Object.keys(schedule_context).length > 0 && (
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">2026 Schedule Context</span>
+              <span className="text-muted">rank #{schedule_context.schedule_context_rank_2026 || '-'}</span>
+            </div>
+            <div className="card-grid card-grid-3">
+              <div className="card-field"><span className="label">Context</span><span className="value-lg">{schedule_context.schedule_context_2026_v1 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Market Wins</span><span className="value-lg">{schedule_context.projected_market_wins_2026 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Net Rest</span><span className="value-lg">{schedule_context.net_rest_days_2026 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Short Rest</span><span className="value-lg">{schedule_context.short_rest_games_2026 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Rest Disadvantage</span><span className="value-lg">{schedule_context.rest_disadvantage_games_2026 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Approx Road Miles</span><span className="value-lg">{schedule_context.road_travel_miles_approx_2026 != null ? Math.round(schedule_context.road_travel_miles_approx_2026).toLocaleString() : '-'}</span></div>
+            </div>
+          </div>
+        )}
 
         <div className="card">
           <div className="card-header">
