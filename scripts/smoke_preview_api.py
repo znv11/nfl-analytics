@@ -50,6 +50,11 @@ def main() -> None:
     if first.get("player_name") != "Sean Brown" or first.get("result_type") != "preview_player":
         raise AssertionError(f"Exact preview search should rank Sean Brown first; got {first}")
 
+    conflict_search = assert_ok(client, "/players/search?q=courtney%20jackson&limit=3")
+    conflict_first = conflict_search.get("players", [{}])[0]
+    if conflict_first.get("player_name") != "Courtney Jackson" or not conflict_first.get("team_conflict_2026"):
+        raise AssertionError(f"Conflict search should expose Courtney Jackson team_conflict_2026; got {conflict_first}")
+
     brady = assert_ok(client, "/player/Tom%20Brady")
     if brady.get("preview_details") is not None:
         raise AssertionError("Tom Brady should not have 2026 preview details")
