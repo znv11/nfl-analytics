@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DERIVED = ROOT / "data" / "derived"
 PREVIEW_ROOT = DERIVED / "2026_preview"
 REPORTS = ROOT / "data" / "reports"
+OVERRIDES_PATH = ROOT / "scripts" / "preview_2026_team_overrides.csv"
 
 TEAM_SOURCE_PRIORITY = {
     "players_master": 10,
@@ -29,6 +30,7 @@ TEAM_SOURCE_PRIORITY = {
     "current_rookies_2025_draft_preview": 70,
     "nfl.com_transactions": 80,
     "depth_charts_2026": 90,
+    "preview_team_override": 100,
 }
 
 NON_PLAYER_NAMES = {
@@ -250,6 +252,35 @@ def ensure_preview_row(rows: dict[str, dict], player_name: str, key: str | None 
     return rows[preview_key]
 
 
+def apply_team_overrides(rows: dict[str, dict], overrides: pd.DataFrame) -> int:
+    if overrides.empty:
+        return 0
+    by_name = {
+        norm_name(row.get("player_name")): key
+        for key, row in rows.items()
+        if row.get("player_name")
+    }
+    applied = 0
+    for _, override in overrides.iterrows():
+        key = override.get("player_key")
+        if key is None or pd.isna(key) or str(key) not in rows:
+            key = by_name.get(norm_name(override.get("player_name")))
+        if not key or key not in rows:
+            continue
+        team = override.get("override_team")
+        if team is None or pd.isna(team):
+            continue
+        item = rows[str(key)]
+        set_preview_team(item, team, "preview_team_override")
+        add_source(item, "preview_team_override")
+        item["_team_override_applied"] = True
+        item["_team_override_reason"] = override.get("reason")
+        item["_team_override_sources"] = override.get("sources")
+        item["needs_validation"] = False if item.get("is_in_players_master") else item.get("needs_validation")
+        applied += 1
+    return applied
+
+
 def main() -> None:
     players_path = DERIVED / "players_master.csv"
     players = read_csv(players_path)
@@ -265,6 +296,7 @@ def main() -> None:
     rookies = read_csv(structured_dir / "rookies_current_2025_draft_preview.csv") if structured_dir else pd.DataFrame()
     depth = read_csv(structured_dir / "depth_charts_2026_normalized.csv") if structured_dir else pd.DataFrame()
     movement = read_csv(web_dir / "roster_movement_preview_2026.csv") if web_dir else pd.DataFrame()
+    overrides = read_csv(OVERRIDES_PATH)
 
     by_gsis = {}
     for _, p in players.iterrows():
@@ -323,19 +355,27 @@ def main() -> None:
         set_preview_team(item, new_team, source)
         add_source(item, source)
 
+    overrides_applied = apply_team_overrides(rows, overrides)
+
     for item in rows.values():
         evidence = item.get("_team_evidence", {})
         preview_teams = {team: sorted(sources) for team, sources in evidence.items() if team and team != item.get("latest_local_team")}
         all_non_local_teams = sorted(preview_teams)
         item["team_evidence_2026"] = json.dumps(preview_teams, sort_keys=True)
-        item["team_conflict_2026"] = len(all_non_local_teams) > 1
+        item["team_conflict_2026"] = False if item.get("_team_override_applied") else len(all_non_local_teams) > 1
         item["needs_validation"] = bool(
             item.get("needs_validation")
             or item.get("team_conflict_2026")
             or (not item.get("is_in_players_master"))
         )
+        item["team_override_applied_2026"] = bool(item.get("_team_override_applied"))
+        item["team_override_reason_2026"] = item.get("_team_override_reason")
+        item["team_override_sources_2026"] = item.get("_team_override_sources")
         item.pop("_team_evidence", None)
         item.pop("_preview_team_priority", None)
+        item.pop("_team_override_applied", None)
+        item.pop("_team_override_reason", None)
+        item.pop("_team_override_sources", None)
 
     output = pd.DataFrame(rows.values())
     output["preview_status"] = output.apply(lambda r: choose_status(r.to_dict()), axis=1)
@@ -372,6 +412,7 @@ def main() -> None:
         "depth_chart_rows": int(output["has_depth_chart_2026"].fillna(False).sum()),
         "roster_movement_rows": int(output["has_roster_movement_2026"].fillna(False).sum()),
         "team_conflicts": int(output["team_conflict_2026"].fillna(False).sum()),
+        "team_overrides_applied": int(overrides_applied),
         "needs_validation": int(output["needs_validation"].fillna(False).sum()),
         "status_counts": output["preview_status"].value_counts(dropna=False).to_dict(),
         "confidence_counts": output["preview_confidence"].value_counts(dropna=False).to_dict(),
@@ -396,6 +437,7 @@ def main() -> None:
         f"- 2026 depth-chart rows flagged: {stats['depth_chart_rows']:,}",
         f"- 2026 roster-movement rows flagged: {stats['roster_movement_rows']:,}",
         f"- Team conflicts flagged: {stats['team_conflicts']:,}",
+        f"- Team overrides applied: {stats['team_overrides_applied']:,}",
         f"- Rows needing validation: {stats['needs_validation']:,}",
         "",
         "## Status Counts",

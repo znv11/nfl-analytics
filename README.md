@@ -38,7 +38,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Internal grade v1: 6,301 players
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,843 rows, including 742 preview-only players
-- Preview validation: 1,398 rows need validation, with 8 remaining team conflicts after source-priority cleanup
+- Preview validation: 1,395 rows need validation, with 5 remaining team conflicts after source-priority cleanup and 3 explicit source-labeled team overrides
 - Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
@@ -76,6 +76,8 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 **Team Schedule Context 2026 v1** — schedule/rest/travel context from local 2026 schedule rows. Includes market-win context where preview moneylines exist, rest differentials, short-rest games, neutral games, and approximate road travel. This is schedule context, not team quality by itself.
 
 **2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, and validation needs. It does not overwrite `players_master.csv`.
+
+Explicit preview-team overrides live in `scripts/preview_2026_team_overrides.csv`. They are only used when newer/high-priority preview sources agree over older or conflicting local rows, and the builder records `team_override_applied_2026` plus the reason/source labels in the derived preview output.
 
 ## API Endpoints
 

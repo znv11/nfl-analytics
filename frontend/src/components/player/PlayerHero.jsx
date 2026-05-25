@@ -5,12 +5,16 @@ import { positionSide } from '../../utils'
 
 export default function PlayerHero({ data }) {
   const cv = data.contract_value || {}
+  const previewTeam = data.preview_details?.preview_team
+  const showPreviewTeam = previewTeam && previewTeam !== data.team
+
   return (
     <div className="player-hero">
       <div>
         <div className="player-hero-name">{data.player_name}</div>
         <div className="player-hero-meta">
           <TeamBadge team={data.team} />
+          {showPreviewTeam && <span className="preview-chip">2026 team: {previewTeam}</span>}
           <span className="pos-chip">{data.position}</span>
           <span className="side-chip">{positionSide(data.source)}</span>
           {cv.years_exp != null && (
