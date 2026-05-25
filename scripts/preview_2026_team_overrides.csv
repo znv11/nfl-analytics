@@ -2,3 +2,6 @@ player_name,player_key,override_team,reason,sources
 Cam Miller,gsis:00-0040222,CAR,depth chart and SI UDFA tracker agree over older draft preview team,depth_charts_2026|si_udfa_tracker
 Devin Neal,gsis:00-0040202,JAX,depth chart and SI UDFA tracker agree over older draft preview team,depth_charts_2026|si_udfa_tracker
 Jaheim Bell,gsis:00-0039420,PHI,depth chart and NFL transaction source agree over competing depth row,depth_charts_2026|nfl.com_transactions
+Sean Brown,preview:2026:sean-brown,TEN,depth chart and SI UDFA tracker agree over competing SI row,depth_charts_2026|si_udfa_tracker
+Tristan Leigh,preview:2026:tristan-leigh,MIN,depth chart and SI UDFA tracker agree over competing SI row,depth_charts_2026|si_udfa_tracker
+Brock Rechsteiner,preview:2026:brock-rechsteiner,NO,depth chart source has higher priority than SI UDFA tracker conflict,depth_charts_2026

@@ -1448,6 +1448,16 @@ def player_report(name: str):
         indexed_exact = find_player_index_exact(name)
         if indexed_exact is not None:
             return _indexed_player_report(indexed_exact)
+        prospect_exact = find_draft_prospect_exact(name)
+        if prospect_exact is not None:
+            prospect_key = _prospect_key(prospect_exact)
+            if name.strip() != prospect_key:
+                return player_report(prospect_key)
+        preview_exact = find_preview_player_exact(name)
+        if preview_exact is not None:
+            preview_key = str(preview_exact.get("player_key"))
+            if name.strip() != preview_key:
+                return player_report(preview_key)
         row, source = find_player(name)
     if row is None:
         prospect = find_draft_prospect_exact(name)

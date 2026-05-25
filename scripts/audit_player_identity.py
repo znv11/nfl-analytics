@@ -38,6 +38,8 @@ CHECKS = [
     ("Rueben Bain Jr.", "Rueben Bain"),
     ("Aiden Hubbard", "Aiden Hubbard"),
     ("Jerand Bradley", "Jerand Bradley"),
+    ("Sean Brown", "Sean Brown"),
+    ("Brock Rechsteiner", "Brock Rechsteiner"),
 ]
 
 
