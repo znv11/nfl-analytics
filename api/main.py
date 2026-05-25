@@ -2027,7 +2027,8 @@ def rookies(
                 "_name_norm", "projected_internal_grade_v1", "raw_model_internal_grade_v1",
                 "draft_capital_prior_v1", "projection_basis_v1",
                 "projection_confidence_v1", "available_feature_families_v1",
-                "missing_feature_families_v1",
+                "missing_feature_families_v1", "recruiting_stars",
+                "recruiting_rating", "recruiting_ranking",
             ]
             df["_name_norm"] = df["player_name"].map(normalize_person_name)
             df = df.merge(
@@ -2063,7 +2064,9 @@ def rookies(
                 "projection_basis_v1": nan_to_none(r.get("projection_basis_v1")),
                 "available_feature_families_v1": nan_to_none(r.get("available_feature_families_v1")),
                 "missing_feature_families_v1": nan_to_none(r.get("missing_feature_families_v1")),
-                "recruiting_stars": None,
+                "recruiting_stars": nan_to_none(r.get("recruiting_stars")),
+                "recruiting_rating": nan_to_none(r.get("recruiting_rating")),
+                "recruiting_ranking": nan_to_none(r.get("recruiting_ranking")),
                 "forty": nan_to_none(r.get("forty")),
                 "height": nan_to_none(r.get("ht")),
                 "weight": nan_to_none(r.get("wt")),
