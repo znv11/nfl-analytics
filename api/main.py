@@ -399,6 +399,28 @@ def find_player_index(query: str):
     return players.iloc[idx]
 
 
+def find_player_index_exact(query: str):
+    """Exact player-key/name search of the local player index. No contains/fuzzy fallback."""
+    players = _DATA.get("players")
+    if players is None or players.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = players[players["player_key"].astype(str) == q]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    variants = _query_variants(q)
+    exact_name = players[players["player_name"].fillna("").astype(str).str.lower().isin(variants)]
+    if exact_name.empty:
+        return None
+    return exact_name.sort_values(
+        ["is_current_local", "last_season"],
+        ascending=[False, False],
+        na_position="last",
+    ).iloc[0]
+
+
 def find_preview_player(query: str):
     """Fuzzy search the additive 2026 preview player index."""
     preview = _DATA.get("players_preview_2026")
@@ -1057,6 +1079,47 @@ def find_player(name_query: str):
     return rows.iloc[0], source
 
 
+def find_player_model_exact(query: str):
+    """Exact lookup across 2024 model tables by stable key, gsis id, or player name."""
+    if not query or not query.strip():
+        return None, None
+    q = query.strip()
+    q_gsis = _gsis_from_player_key(q) or q
+    variants = _query_variants(q)
+
+    off = _DATA.get("off")
+    if off is not None and not off.empty:
+        if "player_id" in off.columns:
+            rows = off[off["player_id"].astype(str) == str(q_gsis)]
+            if not rows.empty:
+                return rows.iloc[0], "offense"
+        rows = off[off["player_name"].fillna("").astype(str).str.lower().isin(variants)]
+        if not rows.empty:
+            return rows.iloc[0], "offense"
+
+    dfd = _DATA.get("def")
+    if dfd is not None and not dfd.empty:
+        if "gsis_id" in dfd.columns:
+            rows = dfd[dfd["gsis_id"].astype(str) == str(q_gsis)]
+            if not rows.empty:
+                return rows.iloc[0], "defense"
+        rows = dfd[dfd["player"].fillna("").astype(str).str.lower().isin(variants)]
+        if not rows.empty:
+            return rows.iloc[0], "defense"
+
+    ol = _DATA.get("ol")
+    if ol is not None and not ol.empty:
+        if "gsis_id" in ol.columns:
+            rows = ol[ol["gsis_id"].astype(str) == str(q_gsis)]
+            if not rows.empty:
+                return rows.iloc[0], "ol"
+        rows = ol[ol["player_name"].fillna("").astype(str).str.lower().isin(variants)]
+        if not rows.empty:
+            return rows.iloc[0], "ol"
+
+    return None, None
+
+
 def resolve_team(team_input: str) -> Optional[str]:
     """Resolve any team name/abbr/nickname to a canonical abbreviation."""
     if not team_input or not team_input.strip():
@@ -1273,6 +1336,58 @@ def player_profile_seasons(player_key: str):
     return {"player": _player_identity(row), "count": len(seasons), "seasons": seasons}
 
 
+def _indexed_player_report(indexed: pd.Series) -> dict:
+    seasons = _player_seasons(indexed["player_key"])
+    gsis_id = _gsis_from_player_key(indexed.get("player_key"))
+    years_exp = None
+    first_season = nan_to_none(indexed.get("first_season"))
+    last_season = nan_to_none(indexed.get("last_season"))
+    if first_season is not None and last_season is not None:
+        years_exp = int(last_season) - int(first_season) + 1
+    return {
+        "player_key":   nan_to_none(indexed.get("player_key")),
+        "player_name":  nan_to_none(indexed.get("player_name")),
+        "team":         nan_to_none(indexed.get("latest_team")),
+        "position":     nan_to_none(indexed.get("position")),
+        "source":       "player_index",
+        "season":       last_season,
+        "internal_grade": _internal_grade(
+            player_key=indexed.get("player_key"),
+            player_name=indexed.get("player_name"),
+        ),
+        "availability_risk": _availability_risk(
+            player_key=indexed.get("player_key"),
+            player_name=indexed.get("player_name"),
+        ),
+        "contract_value": {
+            "cap_hit_m":       None,
+            "predicted_cap_m": None,
+            "surplus_m":       None,
+            "confidence_tier": "Historical / index only",
+            "snap_cred":       None,
+            "total_snaps":     None,
+            "years_exp":       years_exp,
+        },
+        "performance":         {},
+        "pff_advanced":        {},
+        "ngs_tracking":        {},
+        "ol_blocking":         {},
+        "scheme_fit":          {},
+        "recruiting":          {},
+        "college":             {},
+        "injury_risk":         {},
+        "contract_structure":  {},
+        "current_contract":     _current_contract(gsis_id, indexed.get("player_name")),
+        "rookie_projection":   None,
+        "data_coverage":       _data_coverage(indexed),
+        "seasons":             seasons,
+        "career_stats":         _career_stats(gsis_id),
+        "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
+        "college_stats":        _college_stats(indexed.get("player_name"), indexed.get("college")),
+        "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
+    }
+
+
 @app.get("/player/{name}")
 def player_report(name: str):
     """
@@ -1282,7 +1397,12 @@ def player_report(name: str):
     if not name or not name.strip():
         raise HTTPException(status_code=400, detail="Player name cannot be empty")
 
-    row, source = find_player(name)
+    row, source = find_player_model_exact(name)
+    if row is None:
+        indexed_exact = find_player_index_exact(name)
+        if indexed_exact is not None:
+            return _indexed_player_report(indexed_exact)
+        row, source = find_player(name)
     if row is None:
         prospect = find_draft_prospect(name)
         if prospect is not None:
@@ -1361,55 +1481,7 @@ def player_report(name: str):
                 "preview_details": _preview_details(preview),
                 "college_stats": _college_stats(preview.get("player_name"), preview.get("college")),
             }
-        seasons = _player_seasons(indexed["player_key"])
-        gsis_id = _gsis_from_player_key(indexed.get("player_key"))
-        years_exp = None
-        first_season = nan_to_none(indexed.get("first_season"))
-        last_season = nan_to_none(indexed.get("last_season"))
-        if first_season is not None and last_season is not None:
-            years_exp = int(last_season) - int(first_season) + 1
-        return {
-            "player_key":   nan_to_none(indexed.get("player_key")),
-            "player_name":  nan_to_none(indexed.get("player_name")),
-            "team":         nan_to_none(indexed.get("latest_team")),
-            "position":     nan_to_none(indexed.get("position")),
-            "source":       "player_index",
-            "season":       last_season,
-            "internal_grade": _internal_grade(
-                player_key=indexed.get("player_key"),
-                player_name=indexed.get("player_name"),
-            ),
-            "availability_risk": _availability_risk(
-                player_key=indexed.get("player_key"),
-                player_name=indexed.get("player_name"),
-            ),
-            "contract_value": {
-                "cap_hit_m":       None,
-                "predicted_cap_m": None,
-                "surplus_m":       None,
-                "confidence_tier": "Historical / index only",
-                "snap_cred":       None,
-                "total_snaps":     None,
-                "years_exp":       years_exp,
-            },
-            "performance":         {},
-            "pff_advanced":        {},
-            "ngs_tracking":        {},
-            "ol_blocking":         {},
-            "scheme_fit":          {},
-            "recruiting":          {},
-            "college":             {},
-            "injury_risk":         {},
-            "contract_structure":  {},
-            "current_contract":     _current_contract(gsis_id, indexed.get("player_name")),
-            "rookie_projection":   None,
-            "data_coverage":       _data_coverage(indexed),
-            "seasons":             seasons,
-            "career_stats":         _career_stats(gsis_id),
-            "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
-            "college_stats":        _college_stats(indexed.get("player_name"), indexed.get("college")),
-            "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
-        }
+        return _indexed_player_report(indexed)
 
     # Core fields by source
     if source == "offense":
@@ -1770,6 +1842,7 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
     if not team_off.empty:
         for _, r in team_off.nlargest(10, "surplus_m").iterrows():
             top_offense.append({
+                "player_key": f"gsis:{r.get('player_id')}" if pd.notna(r.get("player_id")) else None,
                 "player_name": r["player_name"],
                 "position":    r["pos_model"],
                 "pff_grade":   nan_to_none(r.get("pff_off_grades_offense")),
@@ -1782,6 +1855,7 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
     if not team_def.empty:
         for _, r in team_def.nlargest(10, "surplus_m").iterrows():
             top_defense.append({
+                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
                 "player_name": r.get("player", str(r.get("gsis_id", "?"))),
                 "position":    r["pos_model"],
                 "pff_grade":   nan_to_none(r.get("perf_grade")),
@@ -1872,6 +1946,7 @@ def rankings(
         )
         for _, r in off.iterrows():
             rows.append({
+                "player_key": f"gsis:{r.get('player_id')}" if pd.notna(r.get("player_id")) else None,
                 "player_name": r["player_name"],
                 "position":    r["pos_model"],
                 "team":        nan_to_none(r.get("current_team")),
@@ -1890,6 +1965,7 @@ def rankings(
         )
         for _, r in dfd.iterrows():
             rows.append({
+                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
                 "player_name": r.get("player", str(r.get("gsis_id", "?"))),
                 "position":    r["pos_model"],
                 "team":        nan_to_none(r.get("current_team")),
@@ -1908,6 +1984,7 @@ def rankings(
         )
         for _, r in ol.iterrows():
             rows.append({
+                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
                 "player_name": r["player_name"],
                 "position":    r["position"],
                 "team":        nan_to_none(r.get("current_team")),

@@ -141,6 +141,27 @@ function CareerStatsCard({ career }) {
   const regular = career.regular_season || []
   const postseason = career.postseason || []
   const totals = career.totals || {}
+  const allRows = [...regular, ...postseason]
+  const hasAny = (keys) => allRows.some(row => keys.some(key => Number(row[key] || 0) !== 0))
+  const statColumns = [
+    { key: 'season', label: 'Season', value: row => row.season, always: true },
+    { key: 'team', label: 'Team', value: row => row.team || '-', always: true },
+    { key: 'games', label: 'G', value: row => row.games ?? '-', always: true },
+    { key: 'completions', label: 'Cmp', value: row => num(row.completions), show: ['completions', 'attempts'] },
+    { key: 'attempts', label: 'Att', value: row => num(row.attempts), show: ['attempts'] },
+    { key: 'completion_pct', label: 'Cmp%', value: row => pct(row.completion_pct), show: ['attempts'] },
+    { key: 'passing_yards', label: 'Pass Yds', value: row => num(row.passing_yards), show: ['passing_yards'] },
+    { key: 'passing_tds', label: 'Pass TD', value: row => num(row.passing_tds), show: ['passing_tds'] },
+    { key: 'interceptions', label: 'INT', value: row => num(row.interceptions), show: ['interceptions'] },
+    { key: 'carries', label: 'Car', value: row => num(row.carries), show: ['carries'] },
+    { key: 'rushing_yards', label: 'Rush Yds', value: row => num(row.rushing_yards), show: ['rushing_yards'] },
+    { key: 'rushing_tds', label: 'Rush TD', value: row => num(row.rushing_tds), show: ['rushing_tds'] },
+    { key: 'receptions', label: 'Rec', value: row => num(row.receptions), show: ['receptions', 'targets'] },
+    { key: 'targets', label: 'Tgt', value: row => num(row.targets), show: ['targets'] },
+    { key: 'receiving_yards', label: 'Rec Yds', value: row => num(row.receiving_yards), show: ['receiving_yards'] },
+    { key: 'receiving_tds', label: 'Rec TD', value: row => num(row.receiving_tds), show: ['receiving_tds'] },
+    { key: 'special_teams_tds', label: 'ST TD', value: row => num(row.special_teams_tds), show: ['special_teams_tds'] },
+  ].filter(col => col.always || hasAny(col.show))
 
   const table = (title, rows) => rows.length > 0 && (
     <div style={{ marginTop: 14 }}>
@@ -149,37 +170,13 @@ function CareerStatsCard({ career }) {
         <table>
           <thead>
             <tr>
-              <th>Season</th>
-              <th>Team</th>
-              <th>G</th>
-              <th>Cmp</th>
-              <th>Att</th>
-              <th>Cmp%</th>
-              <th>Pass Yds</th>
-              <th>Pass TD</th>
-              <th>INT</th>
-              <th>Rush Yds</th>
-              <th>Rec</th>
-              <th>Rec Yds</th>
-              <th>ST TD</th>
+              {statColumns.map(col => <th key={col.key}>{col.label}</th>)}
             </tr>
           </thead>
           <tbody>
             {[...rows].reverse().map(row => (
               <tr key={`${title}-${row.season}-${row.team}`}>
-                <td>{row.season}</td>
-                <td>{row.team || '-'}</td>
-                <td>{row.games ?? '-'}</td>
-                <td>{num(row.completions)}</td>
-                <td>{num(row.attempts)}</td>
-                <td>{oneDecimal(row.completion_pct)}</td>
-                <td>{num(row.passing_yards)}</td>
-                <td>{num(row.passing_tds)}</td>
-                <td>{num(row.interceptions)}</td>
-                <td>{num(row.rushing_yards)}</td>
-                <td>{num(row.receptions)}</td>
-                <td>{num(row.receiving_yards)}</td>
-                <td>{num(row.special_teams_tds)}</td>
+                {statColumns.map(col => <td key={col.key}>{col.value(row)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -209,7 +206,7 @@ function CareerStatsCard({ career }) {
         </div>
         <div className="card-field">
           <span className="label">Completion %</span>
-          <span className="value-lg">{oneDecimal(totals.regular_season?.completion_pct)}</span>
+          <span className="value-lg">{pct(totals.regular_season?.completion_pct)}</span>
         </div>
         <div className="card-field">
           <span className="label">Special Teams TD</span>

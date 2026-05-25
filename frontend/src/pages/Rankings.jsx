@@ -29,6 +29,7 @@ export default function Rankings() {
   )
 
   const players = data?.players || []
+  const playerTarget = (p) => p.player_key || p.player_name
 
   return (
     <div className="page-container">
@@ -108,7 +109,7 @@ export default function Rankings() {
                   <tr key={`${p.player_name}-${i}`}>
                     <td><span className="rank-num">{i + 1}</span></td>
                     <td>
-                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}>
+                      <span className="player-link" onClick={() => navigate(`/player/${encodeURIComponent(playerTarget(p))}`)}>
                         {p.player_name}
                       </span>
                     </td>

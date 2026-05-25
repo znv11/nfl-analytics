@@ -308,7 +308,11 @@ h3 { font-size: 1rem; font-weight: 600; }
   font-size: 0.78rem;
   text-transform: capitalize;
 }
-.compact-history table { font-size: 0.82rem; }
+.compact-history table { font-size: 0.82rem; min-width: max-content; }
+.compact-history tbody td:not(:first-child),
+.compact-history thead th:not(:first-child) { text-align: right; }
+.compact-history tbody td:nth-child(2),
+.compact-history thead th:nth-child(2) { text-align: left; }
 .internal-grade-card { border-color: rgba(61,142,248,0.35); }
 .internal-grade-main { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .internal-grade-score {

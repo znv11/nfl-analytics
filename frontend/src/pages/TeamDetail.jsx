@@ -19,6 +19,7 @@ const UNIT_LABELS = {
 
 function PreviewTable({ title, rows, navigate }) {
   if (!rows?.length) return null
+  const playerTarget = (p) => p.player_key || p.matched_player_key || p.player_name
 
   return (
     <div className="card">
@@ -44,7 +45,7 @@ function PreviewTable({ title, rows, navigate }) {
                 <td>
                   <span
                     className="player-link"
-                    onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}
+                    onClick={() => navigate(`/player/${encodeURIComponent(playerTarget(p))}`)}
                   >
                     {p.player_name}
                   </span>
@@ -277,7 +278,7 @@ export default function TeamDetail() {
                     <span className="surplus-player-pos">{p.position}</span>
                     <span
                       className="surplus-player-name player-link"
-                      onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}
+                      onClick={() => navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}
                     >
                       {p.player_name}
                     </span>
@@ -295,7 +296,7 @@ export default function TeamDetail() {
                     <span className="surplus-player-pos">{p.position}</span>
                     <span
                       className="surplus-player-name player-link"
-                      onClick={() => navigate(`/player/${encodeURIComponent(p.player_name)}`)}
+                      onClick={() => navigate(`/player/${encodeURIComponent(p.player_key || p.player_name)}`)}
                     >
                       {p.player_name}
                     </span>
