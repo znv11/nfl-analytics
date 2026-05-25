@@ -27,6 +27,7 @@ python3 -m uvicorn api.main:app --reload
 ## Notes
 
 - Search uses the local player index and autocomplete API.
+- Autocomplete badges should distinguish `2026 Draft`, `2025 Rookie`, `2026 Preview`, `2026 Depth`, `Needs Check`, and `Current` instead of collapsing everything into generic labels.
 - Player navigation should use stable `player_key` values when available; run `python3 scripts/audit_player_identity.py` from the repo root after changing player links.
 - Exact player-key and exact normalized-name matches must win before fuzzy/model lookup. This prevents wrong-player reports such as a preview-only player resolving to a similarly named historical player.
 - Player reports can show Internal Grade v1 and Availability Risk v0 when available.
