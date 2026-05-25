@@ -18,15 +18,19 @@ python3 -m uvicorn api.main:app --reload
 
 ## Current Screens
 
-- Home/search
-- Player reports
+- Home/search with autocomplete from local NFL, 2026 preview, and draft-prospect layers
+- Player reports with career tables, college/source coverage, current contract card, return summaries when seeded, and 2026 preview context
 - Rankings with Internal Grade and Contract Value modes
-- Rookie projections
-- Team views with 2026 roster strength and schedule/rest context
+- Draft class view with all historical model years, 2025 rookie/current roster context, and 2026 prospect board kept separate
+- Team views with 2026 roster strength and schedule/rest context kept separate from the 2024 championship-template model
 
 ## Notes
 
 - Search uses the local player index and autocomplete API.
 - Player navigation should use stable `player_key` values when available; run `python3 scripts/audit_player_identity.py` from the repo root after changing player links.
+- Exact player-key and exact normalized-name matches must win before fuzzy/model lookup. This prevents wrong-player reports such as a preview-only player resolving to a similarly named historical player.
 - Player reports can show Internal Grade v1 and Availability Risk v0 when available.
+- 2026 preview cards should show validation flags, preview/local team differences, and source-labeled team override reasons when available.
+- The Teams page must preserve season context: 2026 links should open 2026 preview pages, not fall back to 2024 team cards.
+- The Draft page must keep access to historical model years while clearly labeling 2026 Draft Class and 2025 Draft Class views.
 - Missing data is expected for some historical, rookie, and not-yet-current 2026 records.
