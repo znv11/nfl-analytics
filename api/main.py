@@ -322,6 +322,7 @@ def _preview_identity(row) -> dict:
         "preview_status": nan_to_none(row.get("preview_status")),
         "preview_confidence": nan_to_none(row.get("preview_confidence")),
         "needs_validation": truthy(row.get("needs_validation")),
+        "team_conflict_2026": truthy(row.get("team_conflict_2026")),
         "result_type": "preview_player" if not truthy(row.get("is_in_players_master")) else "nfl_player",
     }
 
@@ -1322,9 +1323,11 @@ def player_search(
             result.extend(_prospect_identity(row) for _, row in prospect_rows.head(limit).iterrows())
 
         priority = {"draft_prospect": 0, "nfl_player": 1, "preview_player": 2}
+        query_norm = normalize_person_name(q)
         result = sorted(
             {item["player_key"]: item for item in result}.values(),
             key=lambda item: (
+                0 if normalize_person_name(item.get("player_name")) == query_norm else 1,
                 priority.get(item.get("result_type"), 3),
                 item.get("draft_round") if item.get("draft_round") is not None else 99,
                 item.get("draft_pick") if item.get("draft_pick") is not None else 999,

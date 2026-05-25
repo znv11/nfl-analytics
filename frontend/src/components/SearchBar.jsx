@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { searchPlayers } from '../api'
 
+function suggestionBadge(player) {
+  if (player.result_type === 'draft_prospect') return { text: '2026 Draft', tone: 'preview' }
+  if (player.team_conflict_2026 || player.needs_validation) return { text: 'Needs Check', tone: 'preview' }
+  if (player.preview_status?.includes('rookie')) return { text: '2025 Rookie', tone: 'preview' }
+  if (player.result_type === 'preview_player' || player.preview_status?.includes('preview_only')) return { text: '2026 Preview', tone: 'preview' }
+  if (player.preview_status?.includes('depth')) return { text: '2026 Depth', tone: 'preview' }
+  if (player.is_current) return { text: 'Current', tone: 'current' }
+  return null
+}
+
 export default function SearchBar({ placeholder = 'Search player...', variant = 'compact', initialValue = '' }) {
   const [query, setQuery] = useState(initialValue)
   const [suggestions, setSuggestions] = useState([])
@@ -92,6 +102,9 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
       {open && suggestions.length > 0 && (
         <div className="search-suggestions">
           {suggestions.map((player, index) => (
+            (() => {
+              const badge = suggestionBadge(player)
+              return (
             <button
               className={`search-suggestion${index === activeIndex ? ' active' : ''}`}
               key={player.player_key}
@@ -105,16 +118,10 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
                   {player.position || 'UNK'} - {player.team || 'FA'} - {player.first_season || '-'}-{player.last_season || '-'}
                 </span>
               </span>
-              {player.result_type === 'draft_prospect' ? (
-                <span className="suggestion-preview">Prospect</span>
-              ) : player.result_type === 'preview_player' || player.preview_status?.includes('preview_only') ? (
-                <span className="suggestion-preview">Preview</span>
-              ) : player.preview_status?.includes('rookie') ? (
-                <span className="suggestion-preview">2025 Rookie</span>
-              ) : player.is_current ? (
-                <span className="suggestion-current">Current</span>
-              ) : null}
+              {badge && <span className={badge.tone === 'current' ? 'suggestion-current' : 'suggestion-preview'}>{badge.text}</span>}
             </button>
+              )
+            })()
           ))}
         </div>
       )}

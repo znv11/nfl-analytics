@@ -37,12 +37,18 @@ def main() -> None:
         "/players/search?q=travis%20hun&limit=3": "Travis Hunter",
         "/players/search?q=aamaris&limit=3": "Aamaris Brown",
         "/players/search?q=fernando%20mendoza&limit=3": "Fernando Mendoza",
+        "/players/search?q=sean%20brown&limit=3": "Sean Brown",
     }
     for path, expected_name in searches.items():
         data = assert_ok(client, path)
         names = [p.get("player_name") for p in data.get("players", [])]
         if expected_name not in names:
             raise AssertionError(f"{path} missing {expected_name}; got {names}")
+
+    sean_search = assert_ok(client, "/players/search?q=sean%20brown&limit=3")
+    first = sean_search.get("players", [{}])[0]
+    if first.get("player_name") != "Sean Brown" or first.get("result_type") != "preview_player":
+        raise AssertionError(f"Exact preview search should rank Sean Brown first; got {first}")
 
     brady = assert_ok(client, "/player/Tom%20Brady")
     if brady.get("preview_details") is not None:
