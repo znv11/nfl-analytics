@@ -36,6 +36,8 @@ CHECKS = [
     ("Cam Ward", "Cam Ward"),
     ("Fernando Mendoza", "Fernando Mendoza"),
     ("Rueben Bain Jr.", "Rueben Bain"),
+    ("Aiden Hubbard", "Aiden Hubbard"),
+    ("Jerand Bradley", "Jerand Bradley"),
 ]
 
 

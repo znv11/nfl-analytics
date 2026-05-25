@@ -37,8 +37,8 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Player-season index: 60,856 rows
 - Internal grade v1: 6,301 players
 - Availability risk v0: 15,016 players
-- 2026 preview player index: 15,854 rows, including 753 preview-only players
-- Preview validation: 1,409 rows need validation, with 8 remaining team conflicts after source-priority cleanup
+- 2026 preview player index: 15,843 rows, including 742 preview-only players
+- Preview validation: 1,398 rows need validation, with 8 remaining team conflicts after source-priority cleanup
 - Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
@@ -109,6 +109,7 @@ scripts/
   audit_2026_preview_index.py  Preview validation report and samples
   build_team_schedule_context_2026_v1.py  Additive 2026 schedule/rest/travel context
   audit_player_identity.py     Stable player-key / duplicate-name routing audit
+  triage_2026_preview_validation.py  Report-only triage for preview conflicts and missing identity rows
   smoke_preview_api.py     Fast API/search smoke checks
   train_model*.py          Model training
   player_report.py         Player intelligence report generator
@@ -145,4 +146,5 @@ Useful local reports live under `data/reports/`:
 - `rookie_model_v1.md`
 - `team_schedule_context_2026_v1.md`
 - `player_identity_collision_audit.md`
+- `preview_2026_validation_triage.md`
 - `session_handoff_2026-05-23.md`

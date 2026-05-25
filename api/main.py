@@ -458,6 +458,33 @@ def find_preview_player(query: str):
     return preview.iloc[idx]
 
 
+def find_preview_player_exact(query: str):
+    """Exact preview player lookup by key or normalized name. No contains/fuzzy fallback."""
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = preview[preview["player_key"].astype(str) == q]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    q_norm = normalize_person_name(q)
+    if not q_norm:
+        return None
+    if "player_name_norm" in preview.columns:
+        exact = preview[preview["player_name_norm"].fillna("").astype(str) == q_norm]
+    else:
+        exact = preview[preview["player_name"].map(normalize_person_name) == q_norm]
+    if exact.empty:
+        return None
+    return exact.sort_values(
+        ["has_depth_chart_2026", "is_current_rookie", "is_current_local", "last_season"],
+        ascending=[False, False, False, False],
+        na_position="last",
+    ).iloc[0]
+
+
 def find_draft_prospect(query: str):
     prospects = _DATA.get("draft_class_2026")
     if prospects is None or prospects.empty or not query or not query.strip():
@@ -488,6 +515,24 @@ def find_draft_prospect(query: str):
         return None
     _, _, idx = matches[0]
     return prospects.iloc[idx]
+
+
+def find_draft_prospect_exact(query: str):
+    """Exact draft-prospect lookup by key or normalized name. No contains/fuzzy fallback."""
+    prospects = _DATA.get("draft_class_2026")
+    if prospects is None or prospects.empty or not query or not query.strip():
+        return None
+
+    q = query.strip()
+    direct = prospects[prospects.apply(lambda row: _prospect_key(row) == q, axis=1)]
+    if not direct.empty:
+        return direct.iloc[0]
+
+    q_norm = normalize_person_name(q)
+    exact = prospects[prospects["player_name"].map(normalize_person_name) == q_norm]
+    if exact.empty:
+        return None
+    return exact.sort_values(["round", "pick"], na_position="last").iloc[0]
 
 
 def _prospect_details(row) -> dict:
@@ -1405,7 +1450,7 @@ def player_report(name: str):
             return _indexed_player_report(indexed_exact)
         row, source = find_player(name)
     if row is None:
-        prospect = find_draft_prospect(name)
+        prospect = find_draft_prospect_exact(name)
         if prospect is not None:
             return {
                 "player_key": _prospect_key(prospect),
@@ -1441,14 +1486,85 @@ def player_report(name: str):
                 "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
             }
 
+        preview_exact = find_preview_player_exact(name)
+        if preview_exact is not None:
+            return {
+                "player_key": nan_to_none(preview_exact.get("player_key")),
+                "player_name": nan_to_none(preview_exact.get("player_name")),
+                "team": nan_to_none(preview_exact.get("preview_team") or preview_exact.get("team")),
+                "position": nan_to_none(preview_exact.get("position")),
+                "source": "preview_2026",
+                "season": 2026,
+                "internal_grade": None,
+                "availability_risk": None,
+                "contract_value": {
+                    "cap_hit_m": None,
+                    "predicted_cap_m": None,
+                    "surplus_m": None,
+                    "confidence_tier": "Preview only",
+                    "snap_cred": None,
+                    "total_snaps": None,
+                    "years_exp": None,
+                },
+                "performance": {},
+                "pff_advanced": {},
+                "ngs_tracking": {},
+                "ol_blocking": {},
+                "scheme_fit": {},
+                "recruiting": {},
+                "college": {"college": nan_to_none(preview_exact.get("college"))} if preview_exact.get("college") else {},
+                "injury_risk": {},
+                "contract_structure": {},
+                "rookie_projection": None,
+                "data_coverage": {},
+                "seasons": [],
+                "preview_details": _preview_details(preview_exact),
+                "college_stats": _college_stats(preview_exact.get("player_name"), preview_exact.get("college")),
+            }
+
         indexed = find_player_index(name)
         if indexed is None:
             preview = find_preview_player(name)
             if preview is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
-                )
+                prospect = find_draft_prospect(name)
+                if prospect is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
+                    )
+                return {
+                    "player_key": _prospect_key(prospect),
+                    "player_name": nan_to_none(prospect.get("player_name")),
+                    "team": nan_to_none(prospect.get("team")),
+                    "position": nan_to_none(prospect.get("position")),
+                    "source": "draft_prospect",
+                    "season": 2026,
+                    "internal_grade": None,
+                    "availability_risk": None,
+                    "contract_value": {
+                        "cap_hit_m": None,
+                        "predicted_cap_m": None,
+                        "surplus_m": None,
+                        "confidence_tier": "Draft prospect",
+                        "snap_cred": None,
+                        "total_snaps": None,
+                        "years_exp": None,
+                    },
+                    "performance": {},
+                    "pff_advanced": {},
+                    "ngs_tracking": {},
+                    "ol_blocking": {},
+                    "scheme_fit": {},
+                    "recruiting": {},
+                    "college": {"college": nan_to_none(prospect.get("college"))} if prospect.get("college") else {},
+                    "injury_risk": {},
+                    "contract_structure": {},
+                    "rookie_projection": None,
+                    "data_coverage": {},
+                    "seasons": [],
+                    "prospect_details": _prospect_details(prospect),
+                    "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
+                }
             return {
                 "player_key": nan_to_none(preview.get("player_key")),
                 "player_name": nan_to_none(preview.get("player_name")),

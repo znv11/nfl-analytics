@@ -31,6 +31,35 @@ TEAM_SOURCE_PRIORITY = {
     "depth_charts_2026": 90,
 }
 
+NON_PLAYER_NAMES = {
+    "a z index",
+    "az index",
+    "cookie policy",
+    "cookie settings",
+    "privacy policy",
+    "si accessibility statement",
+    "takedown policy",
+    "terms and conditions",
+}
+
+POSITION_PREFIXES = {
+    "ed": "EDGE",
+    "edge": "EDGE",
+    "wr te": "WR/TE",
+    "wr": "WR",
+    "te": "TE",
+    "ol": "OL",
+    "ot": "OT",
+    "og": "OG",
+    "dl": "DL",
+    "dt": "DT",
+    "de": "DE",
+    "lb": "LB",
+    "cb": "CB",
+    "db": "DB",
+    "s": "S",
+}
+
 
 def norm_name(value) -> str:
     text = "" if value is None or pd.isna(value) else str(value)
@@ -38,6 +67,29 @@ def norm_name(value) -> str:
     text = re.sub(r"[^a-z0-9 ]+", "", text)
     text = re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", "", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def clean_preview_name_and_position(player_name, position=None) -> tuple[str | None, str | None]:
+    if player_name is None or pd.isna(player_name):
+        return None, position
+    raw = str(player_name).strip()
+    clean_input_position = None if position is None or pd.isna(position) else position
+    if not raw:
+        return None, position
+    normalized = norm_name(raw)
+    if normalized in NON_PLAYER_NAMES:
+        return None, position
+
+    for prefix, clean_position in POSITION_PREFIXES.items():
+        prefix_text = prefix.replace(" ", "/")
+        if raw.lower().startswith(prefix_text.lower() + " "):
+            cleaned = raw[len(prefix_text):].strip()
+            return cleaned or None, clean_input_position or clean_position
+        if normalized.startswith(prefix + " "):
+            cleaned = " ".join(raw.split()[1:]).strip()
+            return cleaned or None, clean_input_position or clean_position
+
+    return raw, clean_input_position
 
 
 def slug(value) -> str:
@@ -257,14 +309,14 @@ def main() -> None:
         add_source(item, "depth_charts_2026")
 
     for _, r in movement.iterrows():
-        name = r.get("player_name")
+        name, cleaned_position = clean_preview_name_and_position(r.get("player_name"), r.get("position"))
         if not name or pd.isna(name):
             continue
         key = find_existing_key(r, players, by_gsis, by_name)
         item = ensure_preview_row(rows, str(name), key)
         item["has_roster_movement_2026"] = True
         item["needs_validation"] = True
-        item["position"] = item.get("position") or r.get("position")
+        item["position"] = item.get("position") or cleaned_position
         item["college"] = item.get("college") or r.get("college")
         new_team = r.get("team") or r.get("new_team")
         source = str(r.get("source") or "roster_movement_preview_2026")
