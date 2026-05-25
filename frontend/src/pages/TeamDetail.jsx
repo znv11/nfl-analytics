@@ -195,6 +195,7 @@ export default function TeamDetail() {
             <div className="card-grid card-grid-3">
               <div className="card-field"><span className="label">Context</span><span className="value-lg">{schedule_context.schedule_context_2026_v1 ?? '-'}</span></div>
               <div className="card-field"><span className="label">Market Wins</span><span className="value-lg">{schedule_context.projected_market_wins_2026 ?? '-'}</span></div>
+              <div className="card-field"><span className="label">Odds Coverage</span><span className="value-lg">{schedule_context.moneyline_games_2026 != null ? `${schedule_context.moneyline_games_2026}/17` : '-'}</span></div>
               <div className="card-field"><span className="label">Net Rest</span><span className="value-lg">{schedule_context.net_rest_days_2026 ?? '-'}</span></div>
               <div className="card-field"><span className="label">Short Rest</span><span className="value-lg">{schedule_context.short_rest_games_2026 ?? '-'}</span></div>
               <div className="card-field"><span className="label">Rest Disadvantage</span><span className="value-lg">{schedule_context.rest_disadvantage_games_2026 ?? '-'}</span></div>
