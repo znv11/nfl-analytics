@@ -1334,7 +1334,7 @@ def player_search(
 @app.get("/players/{player_key}")
 def player_profile(player_key: str):
     """Canonical player profile from the local index."""
-    prospect = find_draft_prospect(player_key)
+    prospect = find_draft_prospect_exact(player_key)
     if prospect is not None:
         return {
             **_prospect_identity(prospect),
@@ -1346,9 +1346,9 @@ def player_profile(player_key: str):
             "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
         }
 
-    row = find_player_index(player_key)
+    row = find_player_index_exact(player_key)
     if row is None:
-        preview = find_preview_player(player_key)
+        preview = find_preview_player_exact(player_key)
         if preview is None:
             raise HTTPException(status_code=404, detail=f"Player not found: '{player_key}'")
         return {

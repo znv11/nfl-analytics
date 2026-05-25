@@ -106,6 +106,34 @@ def route_checks(players: pd.DataFrame) -> list[dict]:
                 "actual_player_key": data.get("player_key"),
                 "pass": response.status_code == 200 and data.get("player_key") == key,
             })
+            canonical = client.get(f"/players/{key}")
+            canonical_data = canonical.json() if canonical.status_code == 200 else {}
+            rows.append({
+                "query": key,
+                "route": f"/players/{key}",
+                "status_code": canonical.status_code,
+                "expected_contains": expected,
+                "actual_player_name": canonical_data.get("player_name"),
+                "actual_player_key": canonical_data.get("player_key"),
+                "pass": canonical.status_code == 200 and canonical_data.get("player_key") == key,
+            })
+
+    for key, expected in [
+        ("preview:2026:aiden-hubbard", "Aiden Hubbard"),
+        ("preview:2026:jerand-bradley", "Jerand Bradley"),
+        ("draft:2026:fernando-mendoza", "Fernando Mendoza"),
+    ]:
+        response = client.get(f"/players/{key}")
+        data = response.json() if response.status_code == 200 else {}
+        rows.append({
+            "query": key,
+            "route": f"/players/{key}",
+            "status_code": response.status_code,
+            "expected_contains": expected,
+            "actual_player_name": data.get("player_name"),
+            "actual_player_key": data.get("player_key"),
+            "pass": response.status_code == 200 and data.get("player_key") == key,
+        })
 
     return rows
 
