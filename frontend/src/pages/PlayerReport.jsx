@@ -440,6 +440,7 @@ function PreviewDetailsCard({ details }) {
     details.is_current_rookie && 'current rookie class',
     details.has_depth_chart_2026 && '2026 depth chart',
     details.has_roster_movement_2026 && 'roster movement',
+    details.team_override_applied_2026 && 'team override applied',
     details.team_conflict_2026 && 'team conflict',
     details.needs_validation && 'needs validation',
   ].filter(Boolean)
@@ -459,6 +460,10 @@ function PreviewDetailsCard({ details }) {
           <span className="value-sm">{details.preview_team || '-'}</span>
         </div>
         <div>
+          <span className="label">Local Team</span>
+          <span className="value-sm">{details.latest_local_team || '-'}</span>
+        </div>
+        <div>
           <span className="label">Draft</span>
           <span className="value-sm">
             {details.draft_year ? `${details.draft_year} / R${details.draft_round || '-'} / P${details.draft_pick || '-'}` : '-'}
@@ -472,6 +477,12 @@ function PreviewDetailsCard({ details }) {
       <div className="preview-sources">
         {(details.preview_sources || '').split('|').filter(Boolean).join(' / ')}
       </div>
+      {details.team_override_reason_2026 && (
+        <div className="preview-sources">
+          Override: {details.team_override_reason_2026}
+          {details.team_override_sources_2026 ? ` (${details.team_override_sources_2026.split('|').join(' / ')})` : ''}
+        </div>
+      )}
     </div>
   )
 }

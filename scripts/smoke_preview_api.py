@@ -78,6 +78,11 @@ def main() -> None:
     if len(cam_passing) < 5 or cam_passing[-1].get("yards") != 4313:
         raise AssertionError("Cam Ward should expose local PFF NCAA passing rows through 2024")
 
+    cam_miller = assert_ok(client, "/player/Cam%20Miller")
+    cam_miller_preview = cam_miller.get("preview_details", {})
+    if cam_miller_preview.get("preview_team") != "CAR" or not cam_miller_preview.get("team_override_applied_2026"):
+        raise AssertionError(f"Cam Miller should expose the source-labeled 2026 CAR override; got {cam_miller_preview}")
+
     preview = assert_ok(client, "/player/preview%3A2026%3Aaamaris-brown")
     if preview.get("source") != "preview_2026":
         raise AssertionError("Aamaris Brown should resolve as preview_2026")
