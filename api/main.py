@@ -112,6 +112,7 @@ def load_data():
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "team_strength": "data/derived/team_strength_v0.csv",
         "team_strength_2026": "data/derived/team_strength_2026_v1.csv",
+        "rookie_model_v1_2026": "data/derived/rookie_model_v1_2026_projections.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
         "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
     }
@@ -1990,7 +1991,7 @@ def rookies(
     position:   Optional[str] = Query(None, description="Filter by position"),
     draft_year: Optional[int] = Query(2026, description="Filter by draft year"),
     mode:       Optional[str] = Query(None, description="Use mode=historical for all modeled historical draft classes"),
-    limit:      int           = Query(50, le=200, ge=1),
+    limit:      int           = Query(500, le=500, ge=1),
 ):
     """Draft class / rookie view. 2026 is prospects; 2025 is current rookies."""
     rk = _DATA.get("rookie", pd.DataFrame())
@@ -2008,6 +2009,32 @@ def rookies(
         if candidates.empty:
             return {"count": 0, "source": "draft_class_2026", "available_draft_years": historical_years, "players": []}
         df = candidates.copy()
+        projections = _DATA.get("rookie_model_v1_2026", pd.DataFrame())
+        if not projections.empty and "player_name" in projections.columns:
+            proj = projections.copy()
+            proj["_name_norm"] = proj["player_name"].map(normalize_person_name)
+            proj["_has_pick"] = proj["draft_pick"].notna() if "draft_pick" in proj.columns else False
+            proj["_projection_conf_rank"] = proj.get(
+                "projection_confidence_v1",
+                pd.Series("low", index=proj.index),
+            ).fillna("low").map({"high": 0, "medium": 1, "low": 2}).fillna(2)
+            proj = proj.sort_values(
+                ["_has_pick", "_projection_conf_rank", "projected_internal_grade_v1"],
+                ascending=[False, True, False],
+                na_position="last",
+            ).drop_duplicates("_name_norm")
+            projection_cols = [
+                "_name_norm", "projected_internal_grade_v1", "raw_model_internal_grade_v1",
+                "draft_capital_prior_v1", "projection_basis_v1",
+                "projection_confidence_v1", "available_feature_families_v1",
+                "missing_feature_families_v1",
+            ]
+            df["_name_norm"] = df["player_name"].map(normalize_person_name)
+            df = df.merge(
+                proj[[c for c in projection_cols if c in proj.columns]],
+                on="_name_norm",
+                how="left",
+            )
         if position:
             pos = position.upper()
             df = df[
@@ -2030,7 +2057,12 @@ def rookies(
                 "preview_confidence": "medium",
                 "needs_validation": True,
                 "pre_draft_grade": None,
-                "projected_yr1_3_grade": None,
+                "projected_yr1_3_grade": nan_to_none(r.get("projected_internal_grade_v1")),
+                "projected_internal_grade_v1": nan_to_none(r.get("projected_internal_grade_v1")),
+                "projection_confidence_v1": nan_to_none(r.get("projection_confidence_v1")),
+                "projection_basis_v1": nan_to_none(r.get("projection_basis_v1")),
+                "available_feature_families_v1": nan_to_none(r.get("available_feature_families_v1")),
+                "missing_feature_families_v1": nan_to_none(r.get("missing_feature_families_v1")),
                 "recruiting_stars": None,
                 "forty": nan_to_none(r.get("forty")),
                 "height": nan_to_none(r.get("ht")),
@@ -2040,7 +2072,7 @@ def rookies(
             "count": len(players),
             "source": "draft_class_2026",
             "available_draft_years": historical_years,
-            "warning": "2026 draft class/prospect board from local preview files. Team/pick order is candidate/mock context, not final NFL roster truth.",
+            "warning": "2026 draft class/prospect board from local preview files. Team/pick order is candidate/mock context, not final NFL roster truth. Rookie Model v1 projections are shown where local college/combine coverage exists.",
             "players": players,
         }
 

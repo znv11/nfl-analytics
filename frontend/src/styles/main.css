@@ -69,6 +69,7 @@ h3 { font-size: 1rem; font-weight: 600; }
 .value-md { font-size: 1.1rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
 .value-sm { font-size: 0.9rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
 .text-muted { color: var(--text-secondary); font-size: 0.85rem; }
+.muted-xs { color: var(--text-secondary); font-size: 0.68rem; line-height: 1.25; margin-top: 2px; max-width: 160px; }
 
 /* === 4. LAYOUT === */
 #root { display: flex; flex-direction: column; min-height: 100vh; }

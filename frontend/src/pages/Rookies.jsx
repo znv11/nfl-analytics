@@ -27,6 +27,7 @@ export default function Rookies() {
   const draftClassYears = ['2026', '2025', ...historicalYears.filter(year => year !== '2025' && year !== '2026')]
   const isProspectBoard = data?.source === 'draft_class_2026'
   const isCurrentRookieContext = data?.source === 'players_preview_2026'
+  const projectionValue = (p) => p.projected_internal_grade_v1 ?? p.projected_yr1_3_grade
 
   return (
     <div className="page-container">
@@ -79,7 +80,7 @@ export default function Rookies() {
                   <th>Draft</th>
                   <th>College</th>
                   {!isProspectBoard && <th>Pre-Draft</th>}
-                  {!isProspectBoard && <th>Projection</th>}
+                  <th>Projection</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -97,10 +98,15 @@ export default function Rookies() {
                     <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'} / P{p.draft_pick || '-'}</span></td>
                     <td className="wrap">{p.college || '-'}</td>
                     {!isProspectBoard && <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? 'not modeled'}</span></td>}
-                    {!isProspectBoard && <td><span className="value-sm">{p.projected_yr1_3_grade?.toFixed?.(1) ?? 'not modeled'}</span></td>}
+                    <td>
+                      <span className="value-sm">{projectionValue(p)?.toFixed?.(1) ?? 'not modeled'}</span>
+                      {p.projection_basis_v1 && (
+                        <div className="muted-xs">{p.projection_basis_v1.replaceAll('_', ' ')}</div>
+                      )}
+                    </td>
                     <td>
                       <span className={`grade-bucket bucket-${p.needs_validation ? 'depth' : 'strong'}`}>
-                        {isProspectBoard ? 'prospect' : isCurrentRookieContext ? (p.preview_confidence || '-') : (p.recruiting_stars || '-')}
+                        {isProspectBoard ? (p.projection_confidence_v1 || 'prospect') : isCurrentRookieContext ? (p.preview_confidence || '-') : (p.recruiting_stars || '-')}
                       </span>
                     </td>
                   </tr>
