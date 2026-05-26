@@ -1,0 +1,25 @@
+player_name,player_key,override_position,override_team,preview_roster_status,reason,sources
+A.J. Stamps,gsis:00-0032992,FS,,historical_local_position,Pro Football Reference lists A.J. Stamps as FS,pro-football-reference
+Ben LeCompte,gsis:00-0033016,P,,historical_local_position,Chicago Sun-Times and NDSU bio identify Ben LeCompte as punter,chicago_sun_times|ndsu_bio
+Bobo Beathard,gsis:00-0032483,WR,,historical_local_position,Cardinals UDFA reports and App State/Sports-Reference list Bobo Beathard as WR,revenge_of_the_birds|sports-reference
+Brandon Person,gsis:00-0031990,DB,,historical_local_position,CBS Sports lists Brandon Person as Cardinals DB,cbs_sports
+Caleb Azubike,gsis:00-0032700,DE,,historical_local_position,CBS Sports and 2016 Cowboys release list Caleb Azubike as DE,cbs_sports|cowboys_release
+Dalyn Williams,gsis:00-0033105,QB,,historical_local_position,Official Bears transaction identifies Dalyn Williams as QB,chicagobears.com_transactions
+David Hedelin,gsis:00-0032706,OT,,historical_local_position,Public bios list David Hedelin as offensive tackle,wikipedia_public_bio
+Dominique Robertson,gsis:00-0032825,T,,historical_local_position,CBS Sports lists Dominique Robertson as Buccaneers tackle,cbs_sports
+Edawn Coughman,gsis:00-0029650,OT,,historical_local_position,NFL.com and Pro Football Reference list Edawn Coughman as OT,nfl.com|pro-football-reference
+Jerrell Harris,gsis:00-0028854,LB,,historical_local_position,ESPN and public bio list Jerrell Harris as linebacker,espn|wikipedia_public_bio
+Melvin Lewis,gsis:00-0032647,DT,,historical_local_position,Giants roster preview identifies Melvin Lewis as DT/nose tackle,big_blue_view
+Nick Harwell,gsis:00-0031750,WR,,historical_local_position,Titans transaction report identifies Nick Harwell as WR,nbc_sports
+Tre Tomlinson,preview:2026:tre-tomlinson,CB,,waived_preview_context,49ers roster/NBC transaction trail identifies Tre Tomlinson as CB/DB and later waived by SF,49ers.com|nbc_sports
+Jeffrey Okudah,preview:2026:jeffrey-okudah,DB,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Joseph Noteboom,preview:2026:joseph-noteboom,OT,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Michael Jordan,preview:2026:michael-jordan,OG,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Ogbonnia Okoronkwo,preview:2026:ogbonnia-okoronkwo,DE,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Trystan Colon-Castillo,preview:2026:trystan-coloncastillo,OG,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+William Clapp,preview:2026:william-clapp,C,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Yosuah Nijman,preview:2026:yosuah-nijman,OT,,free_agent,Footballdb free-agent source provides no current team; keep out of team-strength roster until signed,footballdb_free_agents
+Cleveland Harris,preview:2026:cleveland-harris,WR,LAC,current_rookie_team_fix,Source row maps to Cleveland Joseph Tre Harris selected by Chargers at pick 55,pro-football-reference|ole_miss_bio
+Decarrion McWilliams,preview:2026:decarrion-mcwilliams,CB,PHI,current_rookie_team_fix,Pro Football Archives lists Decarrion McWilliams drafted by Philadelphia at pick 145,profootballarchives
+Joshua Conerly,preview:2026:joshua-conerly,OT,WAS,current_rookie_team_fix,Commanders selected Josh Conerly Jr. at pick 29 in the 2025 draft,commanders.com|draft_history
+Nickolas Martin,preview:2026:nickolas-martin,LB,SF,current_rookie_team_fix,49ers selected Nick Martin at pick 75 in the 2025 draft,49ers.com

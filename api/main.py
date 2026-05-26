@@ -566,6 +566,7 @@ def _preview_details(row) -> dict:
         "version": "2026-preview",
         "preview_status": nan_to_none(row.get("preview_status")),
         "preview_confidence": nan_to_none(row.get("preview_confidence")),
+        "position": nan_to_none(row.get("position")),
         "preview_team": nan_to_none(row.get("preview_team") or row.get("team")),
         "latest_local_team": nan_to_none(row.get("latest_local_team")),
         "is_in_players_master": truthy(row.get("is_in_players_master")),
@@ -577,6 +578,10 @@ def _preview_details(row) -> dict:
         "team_override_applied_2026": truthy(row.get("team_override_applied_2026")),
         "team_override_reason_2026": nan_to_none(row.get("team_override_reason_2026")),
         "team_override_sources_2026": nan_to_none(row.get("team_override_sources_2026")),
+        "identity_override_applied_2026": truthy(row.get("identity_override_applied_2026")),
+        "identity_override_reason_2026": nan_to_none(row.get("identity_override_reason_2026")),
+        "identity_override_sources_2026": nan_to_none(row.get("identity_override_sources_2026")),
+        "preview_roster_status": nan_to_none(row.get("preview_roster_status")),
         "preview_sources": nan_to_none(row.get("preview_sources")),
         "draft_year": nan_to_none(row.get("draft_year")),
         "draft_round": nan_to_none(row.get("draft_round")),
@@ -603,7 +608,10 @@ def _preview_details_for_player(player_key: str | None = None, player_name: str 
     status = str(row.get("preview_status") or "")
     if status == "known_local" and not any(
         truthy(row.get(flag))
-        for flag in ["is_current_rookie", "has_depth_chart_2026", "has_roster_movement_2026", "team_conflict_2026"]
+        for flag in [
+            "is_current_rookie", "has_depth_chart_2026", "has_roster_movement_2026",
+            "team_conflict_2026", "identity_override_applied_2026", "team_override_applied_2026",
+        ]
     ):
         return None
     return _preview_details(row)
@@ -1391,6 +1399,7 @@ def player_profile_seasons(player_key: str):
 def _indexed_player_report(indexed: pd.Series) -> dict:
     seasons = _player_seasons(indexed["player_key"])
     gsis_id = _gsis_from_player_key(indexed.get("player_key"))
+    preview_details = _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name"))
     years_exp = None
     first_season = nan_to_none(indexed.get("first_season"))
     last_season = nan_to_none(indexed.get("last_season"))
@@ -1400,7 +1409,7 @@ def _indexed_player_report(indexed: pd.Series) -> dict:
         "player_key":   nan_to_none(indexed.get("player_key")),
         "player_name":  nan_to_none(indexed.get("player_name")),
         "team":         nan_to_none(indexed.get("latest_team")),
-        "position":     nan_to_none(indexed.get("position")),
+        "position":     nan_to_none(indexed.get("position")) or (preview_details or {}).get("position"),
         "source":       "player_index",
         "season":       last_season,
         "internal_grade": _internal_grade(
@@ -1436,7 +1445,7 @@ def _indexed_player_report(indexed: pd.Series) -> dict:
         "career_stats":         _career_stats(gsis_id),
         "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
         "college_stats":        _college_stats(indexed.get("player_name"), indexed.get("college")),
-        "preview_details":      _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name")),
+        "preview_details":      preview_details,
     }
 
 

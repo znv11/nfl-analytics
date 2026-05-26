@@ -440,7 +440,9 @@ function PreviewDetailsCard({ details }) {
     details.is_current_rookie && 'current rookie class',
     details.has_depth_chart_2026 && '2026 depth chart',
     details.has_roster_movement_2026 && 'roster movement',
+    details.preview_roster_status?.replaceAll('_', ' '),
     details.team_override_applied_2026 && 'team override applied',
+    details.identity_override_applied_2026 && 'identity override applied',
     details.team_conflict_2026 && 'team conflict',
     details.needs_validation && 'needs validation',
   ].filter(Boolean)
@@ -481,6 +483,12 @@ function PreviewDetailsCard({ details }) {
         <div className="preview-sources">
           Override: {details.team_override_reason_2026}
           {details.team_override_sources_2026 ? ` (${details.team_override_sources_2026.split('|').join(' / ')})` : ''}
+        </div>
+      )}
+      {details.identity_override_reason_2026 && (
+        <div className="preview-sources">
+          Identity: {details.identity_override_reason_2026}
+          {details.identity_override_sources_2026 ? ` (${details.identity_override_sources_2026.split('|').join(' / ')})` : ''}
         </div>
       )}
     </div>

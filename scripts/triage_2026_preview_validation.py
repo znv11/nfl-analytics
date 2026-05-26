@@ -130,7 +130,8 @@ def missing_identity_rows(df: pd.DataFrame) -> pd.DataFrame:
     keep = [
         "player_key", "matched_player_key", "player_name", "position",
         "preview_team", "latest_local_team", "preview_status",
-        "preview_confidence", "preview_sources", "team_evidence_2026",
+        "preview_confidence", "preview_sources", "preview_roster_status",
+        "team_evidence_2026",
     ]
     return missing[[c for c in keep if c in missing.columns]].sort_values(
         ["preview_status", "player_name"],
@@ -149,6 +150,9 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
     missing_team = missing["preview_team"].isna() if "preview_team" in missing.columns else pd.Series(dtype=bool)
     missing_position = missing["position"].isna() if "position" in missing.columns else pd.Series(dtype=bool)
     missing_both = missing_team & missing_position
+    roster_status = missing.get("preview_roster_status", pd.Series("", index=missing.index)).fillna("")
+    free_agent_no_team = missing_team & (roster_status == "free_agent")
+    unassigned_rookie_no_team = missing_team & missing["preview_status"].fillna("").astype(str).str.contains("rookie")
     lines = [
         "# 2026 Preview Validation Triage",
         "",
@@ -165,6 +169,8 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
         f"- missing team: {int(missing_team.sum()):,}",
         f"- missing position: {int(missing_position.sum()):,}",
         f"- missing both: {int(missing_both.sum()):,}",
+        f"- free-agent/no-team rows: {int(free_agent_no_team.sum()):,}",
+        f"- rookie/no-team rows: {int(unassigned_rookie_no_team.sum()):,}",
         "",
         "## Team Conflict Buckets",
         "",
@@ -195,18 +201,19 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
     else:
         lines.append("Counts below are report-only triage; they do not modify the trusted player index.")
         lines.append("")
-        lines.append("| Player | Pos | Team | Status | Sources |")
-        lines.append("|---|---|---|---|---|")
+        lines.append("| Player | Pos | Team | Status | Roster Status | Sources |")
+        lines.append("|---|---|---|---|---|---|")
         for _, row in missing.head(60).iterrows():
             lines.append(
                 f"| {row.get('player_name')} | {row.get('position') or '-'} | "
                 f"{row.get('preview_team') or '-'} | {row.get('preview_status')} | "
+                f"{row.get('preview_roster_status') or '-'} | "
                 f"{row.get('preview_sources') or '-'} |"
             )
 
     lines.extend(["", "## Next Safe Actions", ""])
     if conflicts.empty:
-        lines.append("- Team conflicts are clear; focus next on missing team/position rows and low-confidence preview-only coverage.")
+        lines.append("- Team conflicts are clear; focus next on rookie/no-team rows and low-confidence preview-only coverage.")
     else:
         lines.append("- Convert only clear/corroborated suggestions into a small generated override file.")
         lines.append("- Rebuild `players_preview_2026.csv` from source scripts after applying overrides.")

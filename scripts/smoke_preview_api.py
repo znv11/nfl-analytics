@@ -98,6 +98,11 @@ def main() -> None:
     if cam_miller_preview.get("preview_team") != "CAR" or not cam_miller_preview.get("team_override_applied_2026"):
         raise AssertionError(f"Cam Miller should expose the source-labeled 2026 CAR override; got {cam_miller_preview}")
 
+    stamps = assert_ok(client, "/player/A.J.%20Stamps")
+    stamps_preview = stamps.get("preview_details", {})
+    if stamps.get("position") != "FS" or not stamps_preview.get("identity_override_applied_2026"):
+        raise AssertionError(f"A.J. Stamps should expose the source-labeled FS identity override; got {stamps}")
+
     preview = assert_ok(client, "/player/preview%3A2026%3Aaamaris-brown")
     if preview.get("source") != "preview_2026":
         raise AssertionError("Aamaris Brown should resolve as preview_2026")

@@ -39,7 +39,8 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,843 rows, including 742 preview-only players
 - Preview validation: 1,393 rows need validation, with 0 remaining team conflicts after source-priority cleanup and 8 explicit source-labeled team overrides
-- Preview missing identity triage: 38 rows total, 25 missing team, 13 missing position, 0 missing both
+- Preview identity overrides: 24 source-labeled position/team/status fixes without editing `players_master.csv`
+- Preview missing identity triage: 21 rows total, 21 missing team, 0 missing position, 0 missing both; 7 are labeled free-agent/no-team rows and 14 are rookie/no-team rows
 - Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
@@ -79,6 +80,8 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 **2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, and validation needs. It does not overwrite `players_master.csv`.
 
 Explicit preview-team overrides live in `scripts/preview_2026_team_overrides.csv`. They are only used when newer/high-priority preview sources agree over older or conflicting local rows, and the builder records `team_override_applied_2026` plus the reason/source labels in the derived preview output.
+
+Preview identity overrides live in `scripts/preview_2026_identity_overrides.csv`. They fill source-labeled position/team/status gaps in the additive preview layer only; they do not mutate the trusted local player index.
 
 ## API Endpoints
 
