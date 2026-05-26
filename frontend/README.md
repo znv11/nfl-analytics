@@ -34,6 +34,7 @@ python3 -m uvicorn api.main:app --reload
 - Player reports can show Internal Grade v1 and Availability Risk v0 when available.
 - 2026 preview cards and team preview tables should show validation flags, roster-status context, preview/local team differences, and source-labeled team override reasons when available.
 - The Teams page must preserve season context: 2026 links should open 2026 preview pages, not fall back to 2024 team cards.
+- Team badges should preserve the page's season context when the source screen is season-specific.
 - The Draft page must keep access to historical model years while clearly labeling 2026 Draft Class and 2025 Draft Class views.
 - The Preview page is an audit/worklist view. It should expose uncertainty clearly and must not imply unvalidated rows are trusted roster truth.
 - Missing data is expected for some historical, rookie, and not-yet-current 2026 records.

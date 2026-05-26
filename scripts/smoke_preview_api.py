@@ -87,6 +87,13 @@ def main() -> None:
     if cribbs.get("player_name") != "Joshua Cribbs" or cribbs.get("return_stats", {}).get("total_return_yards") != 13488:
         raise AssertionError("Josh Cribbs alias/search should resolve to Joshua Cribbs with return stats")
 
+    jacoby_old = assert_ok(client, "/player/gsis%3A00-0025460")
+    jacoby_current = assert_ok(client, "/player/gsis%3A00-0040317")
+    if jacoby_old.get("player_name") != "Jacoby Jones" or jacoby_old.get("team") != "PIT":
+        raise AssertionError(f"Stable key for veteran Jacoby Jones should not fuzzy-route elsewhere; got {jacoby_old}")
+    if jacoby_current.get("player_name") != "Jacoby Jones" or jacoby_current.get("team") != "WAS":
+        raise AssertionError(f"Stable key for current Jacoby Jones should not fuzzy-route elsewhere; got {jacoby_current}")
+
     milton = assert_ok(client, "/player/Milton%20Williams")
     contract = milton.get("current_contract", {})
     if contract.get("team") != "Patriots" or not contract.get("has_2026_contract"):

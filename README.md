@@ -118,6 +118,7 @@ scripts/
   audit_player_identity.py     Stable player-key / duplicate-name routing audit
   triage_2026_preview_validation.py  Report-only triage for preview conflicts and missing identity rows
   smoke_preview_api.py     Fast API/search smoke checks
+  smoke_ui_contract.py     Guardrails for visible UI/API route regressions
   train_model*.py          Model training
   player_report.py         Player intelligence report generator
   team_audit.py            Team roster gap analysis

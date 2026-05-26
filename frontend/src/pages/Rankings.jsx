@@ -113,7 +113,7 @@ export default function Rankings() {
                         {p.player_name}
                       </span>
                     </td>
-                    <td><TeamBadge team={p.team} /></td>
+                    <td><TeamBadge team={p.team} season={mode === 'surplus' ? 2024 : 2026} /></td>
                     <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
                     <td><GradeBar grade={mode === 'internal' ? p.internal_grade : p.pff_grade} inline /></td>
                     {mode === 'surplus' && <td><span className="mono" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{fmtM(p.cap_hit_m)}</span></td>}
