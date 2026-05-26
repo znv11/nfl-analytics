@@ -27,8 +27,6 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
   useEffect(() => {
     const q = query.trim()
     if (q.length < 2) {
-      setSuggestions([])
-      setOpen(false)
       return undefined
     }
 
@@ -71,6 +69,16 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
     navigate(`/player/${encodeURIComponent(q)}`)
   }
 
+  function handleChange(e) {
+    const value = e.target.value
+    setQuery(value)
+    if (value.trim().length < 2) {
+      setSuggestions([])
+      setOpen(false)
+      setActiveIndex(-1)
+    }
+  }
+
   function handleKeyDown(e) {
     if (!open || suggestions.length === 0) return
     if (e.key === 'ArrowDown') {
@@ -95,7 +103,7 @@ export default function SearchBar({ placeholder = 'Search player...', variant = 
         ref={inputRef}
         type="text"
         value={query}
-        onChange={e => setQuery(e.target.value)}
+        onChange={handleChange}
         onFocus={() => suggestions.length > 0 && setOpen(true)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}

@@ -1,4 +1,4 @@
-import { fmtNum, fmtPct, fmtGrade } from '../../utils'
+import { fmtNum, fmtPct } from '../../utils'
 import GradeBar from '../GradeBar'
 
 export default function QBPressureTable({ data }) {

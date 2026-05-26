@@ -1,5 +1,4 @@
 import GradeBar from '../GradeBar'
-import { fmtNum } from '../../utils'
 
 export default function RookieProjectionCard({ projection }) {
   if (!projection || projection.projected_yr1_3_grade == null) return null

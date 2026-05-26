@@ -55,7 +55,7 @@ export default function Teams() {
                 </tr>
               </thead>
               <tbody>
-                {teams.map((t, i) => {
+                {teams.map((t) => {
                   const gap = t[scoreKey] || 0
                   const isPos = gap >= 0
                   const barPct = Math.abs(gap) / maxAbs * 100

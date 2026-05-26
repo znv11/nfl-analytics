@@ -1,6 +1,6 @@
 import SurplusChip from '../SurplusChip'
 import ConfidenceBadge from '../ConfidenceBadge'
-import { fmtM, fmtNum } from '../../utils'
+import { fmtM } from '../../utils'
 
 export default function ContractCard({ cv }) {
   if (!cv) return null

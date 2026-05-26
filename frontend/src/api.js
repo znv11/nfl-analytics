@@ -9,7 +9,7 @@ async function req(path) {
       return { data: null, error: { message, status: res.status } }
     }
     return { data: await res.json(), error: null }
-  } catch (e) {
+  } catch {
     return { data: null, error: { message: 'Network error — is the API running?', status: 0 } }
   }
 }
