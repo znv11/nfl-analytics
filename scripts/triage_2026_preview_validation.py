@@ -114,6 +114,14 @@ def conflict_rows(df: pd.DataFrame) -> pd.DataFrame:
             "triage_bucket": bucket,
             "team_evidence_2026": row.get("team_evidence_2026"),
         })
+    if not rows:
+        return pd.DataFrame(columns=[
+            "player_key", "matched_player_key", "player_name", "position",
+            "preview_team", "latest_local_team", "suggested_team",
+            "suggested_sources", "selected_sources", "alternative_team_count",
+            "preview_status", "preview_confidence", "triage_bucket",
+            "team_evidence_2026",
+        ])
     return pd.DataFrame(rows).sort_values(["triage_bucket", "player_name"])
 
 
@@ -188,12 +196,13 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
                 f"{row.get('preview_sources') or '-'} |"
             )
 
+    lines.extend(["", "## Next Safe Actions", ""])
+    if conflicts.empty:
+        lines.append("- Team conflicts are clear; focus next on missing team/position rows and low-confidence preview-only coverage.")
+    else:
+        lines.append("- Convert only clear/corroborated suggestions into a small generated override file.")
+        lines.append("- Rebuild `players_preview_2026.csv` from source scripts after applying overrides.")
     lines.extend([
-        "",
-        "## Next Safe Actions",
-        "",
-        "- Convert only clear/corroborated suggestions into a small generated override file.",
-        "- Rebuild `players_preview_2026.csv` from source scripts after applying overrides.",
         "- Re-run `scripts/audit_2026_preview_index.py`, `scripts/smoke_preview_api.py`, and team strength scripts.",
         "- Do not edit `data/nflverse` or `players_master.csv` for these preview-only corrections.",
     ])

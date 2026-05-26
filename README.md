@@ -38,7 +38,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Internal grade v1: 6,301 players
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,843 rows, including 742 preview-only players
-- Preview validation: 1,395 rows need validation, with 2 remaining same-source team conflicts after source-priority cleanup and 6 explicit source-labeled team overrides
+- Preview validation: 1,393 rows need validation, with 0 remaining team conflicts after source-priority cleanup and 8 explicit source-labeled team overrides
 - Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
 The older `~70GB` figure was stale/uncorroborated for this machine.
