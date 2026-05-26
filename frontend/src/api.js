@@ -66,6 +66,15 @@ export function fetchTeams({ season = 2026 } = {}) {
   return req(`/teams?${p}`)
 }
 
+export function fetchPreviewPlayers({ bucket = 'watchlist', position, team, limit = 250 } = {}) {
+  const p = new URLSearchParams()
+  p.set('bucket', bucket)
+  if (position) p.set('position', position)
+  if (team) p.set('team', team)
+  p.set('limit', limit)
+  return req(`/preview/players?${p}`)
+}
+
 export function fetchHealth() {
   return req('/health')
 }

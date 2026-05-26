@@ -88,6 +88,7 @@ Preview identity overrides live in `scripts/preview_2026_identity_overrides.csv`
 ```
 GET /player/{name}     Full player report — fuzzy name match, works with partial names
 GET /players/search    Player autocomplete/search from local player index
+GET /preview/players   2026 preview watchlist for validation/no-team/free-agent rows
 GET /rookies           Draft/prospect board by year; 2026 prospects, 2025 current rookies, historical model
 GET /internal-rankings Internal grade v1 rankings
 GET /team-strength     Early team strength v0 rankings

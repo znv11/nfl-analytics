@@ -157,6 +157,11 @@ def main() -> None:
     teams_2026 = assert_ok(client, "/teams?season=2026")
     if teams_2026.get("source") == "team_strength_2026_v1" and len(teams_2026.get("teams", [])) != 32:
         raise AssertionError("2026 team strength list should include exactly 32 teams")
+    preview_watchlist = assert_ok(client, "/preview/players?bucket=unassigned&limit=25")
+    if preview_watchlist.get("summary", {}).get("unassigned", 0) < 13 or preview_watchlist.get("summary", {}).get("retired", 0) < 1:
+        raise AssertionError(f"Preview watchlist should expose unassigned/retired no-team rows; got {preview_watchlist.get('summary')}")
+    if not all(p.get("preview_roster_status") == "unassigned_rookie_preview" for p in preview_watchlist.get("players", [])):
+        raise AssertionError("Unassigned preview bucket should only return unassigned rookie preview rows")
     team_2024 = assert_ok(client, "/team/NE?season=2024")
     if team_2024.get("season") != 2024:
         raise AssertionError("2024 team page should still expose the 2024 model")

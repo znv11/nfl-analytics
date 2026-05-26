@@ -1346,6 +1346,85 @@ def player_search(
     return {"query": q, "count": len(result), "players": result}
 
 
+@app.get("/preview/players")
+def preview_players(
+    bucket: str = Query("watchlist", description="watchlist, needs_validation, preview_only, no_team, free_agent, unassigned, retired, or all"),
+    position: Optional[str] = Query(None),
+    team: Optional[str] = Query(None),
+    limit: int = Query(250, ge=1, le=1000),
+):
+    """Report-only 2026 preview player watchlist. Does not mutate trusted player data."""
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty:
+        return {"source": "players_preview_2026", "count": 0, "players": [], "warning": "2026 preview index not loaded"}
+
+    df = preview.copy()
+    df["_is_preview_only"] = ~df["is_in_players_master"].fillna(False)
+    df["_needs_validation"] = df["needs_validation"].fillna(False)
+    df["_missing_team"] = df["preview_team"].isna() | (df["preview_team"].fillna("").astype(str).str.strip() == "")
+    df["_roster_status"] = df["preview_roster_status"].fillna("").astype(str)
+
+    bucket_key = bucket.strip().lower()
+    if bucket_key == "watchlist":
+        df = df[df["_needs_validation"] | df["_is_preview_only"] | df["_missing_team"] | (df["_roster_status"] != "")]
+    elif bucket_key == "needs_validation":
+        df = df[df["_needs_validation"]]
+    elif bucket_key == "preview_only":
+        df = df[df["_is_preview_only"]]
+    elif bucket_key == "no_team":
+        df = df[df["_missing_team"]]
+    elif bucket_key == "free_agent":
+        df = df[df["_roster_status"] == "free_agent"]
+    elif bucket_key == "unassigned":
+        df = df[df["_roster_status"] == "unassigned_rookie_preview"]
+    elif bucket_key == "retired":
+        df = df[df["_roster_status"] == "retired_before_nfl_roster"]
+    elif bucket_key != "all":
+        raise HTTPException(status_code=400, detail="Unknown preview bucket")
+
+    if position:
+        df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
+    if team:
+        df = df[df["preview_team"].map(canonical_team_code) == canonical_team_code(team)]
+
+    summary = {
+        "rows": int(len(preview)),
+        "watchlist": int((preview["needs_validation"].fillna(False) | ~preview["is_in_players_master"].fillna(False)).sum()),
+        "needs_validation": int(preview["needs_validation"].fillna(False).sum()),
+        "preview_only": int((~preview["is_in_players_master"].fillna(False)).sum()),
+        "missing_team": int((preview["preview_team"].isna() | (preview["preview_team"].fillna("").astype(str).str.strip() == "")).sum()),
+        "free_agent": int((preview["preview_roster_status"].fillna("").astype(str) == "free_agent").sum()),
+        "unassigned": int((preview["preview_roster_status"].fillna("").astype(str) == "unassigned_rookie_preview").sum()),
+        "retired": int((preview["preview_roster_status"].fillna("").astype(str) == "retired_before_nfl_roster").sum()),
+    }
+
+    status_order = {"free_agent": 0, "unassigned_rookie_preview": 1, "retired_before_nfl_roster": 2}
+    df["_status_sort"] = df["_roster_status"].map(status_order).fillna(9)
+    df = df.sort_values(
+        ["_missing_team", "_needs_validation", "_status_sort", "preview_team", "position", "player_name"],
+        ascending=[False, False, True, True, True, True],
+        na_position="last",
+    )
+    cols = [
+        "player_key", "player_name", "position", "preview_team", "latest_local_team",
+        "preview_status", "preview_confidence", "preview_roster_status", "needs_validation",
+        "is_current_rookie", "is_in_players_master", "has_depth_chart_2026",
+        "has_roster_movement_2026", "draft_year", "draft_round", "draft_pick", "college",
+        "identity_override_reason_2026", "preview_sources",
+    ]
+    total_count = int(len(df))
+    players = [{c: nan_to_none(row.get(c)) for c in cols if c in df.columns} for _, row in df.head(limit).iterrows()]
+    return {
+        "source": "players_preview_2026",
+        "bucket": bucket_key,
+        "count": total_count,
+        "shown_count": len(players),
+        "summary": summary,
+        "players": players,
+        "warning": "2026 preview watchlist. Use this to audit current-context gaps; do not treat unvalidated rows as trusted roster truth.",
+    }
+
+
 @app.get("/players/{player_key}")
 def player_profile(player_key: str):
     """Canonical player profile from the local index."""
