@@ -59,6 +59,14 @@ def main() -> None:
     ):
         raise AssertionError(f"Courtney Jackson should resolve to the TEN override with no team conflict; got {courtney_first}")
 
+    bru_search = assert_ok(client, "/players/search?q=bru%20mccoy&limit=3")
+    bru_first = bru_search.get("players", [{}])[0]
+    if (
+        bru_first.get("player_name") != "Bru McCoy"
+        or bru_first.get("preview_roster_status") != "retired_before_nfl_roster"
+    ):
+        raise AssertionError(f"Bru McCoy search should expose retired-before-roster context; got {bru_first}")
+
     brady = assert_ok(client, "/player/Tom%20Brady")
     if brady.get("preview_details") is not None:
         raise AssertionError("Tom Brady should not have 2026 preview details")
@@ -143,6 +151,9 @@ def main() -> None:
         raise AssertionError(f"2026 team page should stay in preview mode; got {team_2026.get('source')} {team_2026.get('season')}")
     if team_2026.get("source") == "team_strength_2026_v1" and team_2026.get("team_strength_2026_v1") is None:
         raise AssertionError("2026 team strength source should include team_strength_2026_v1")
+    preview_rows = team_2026.get("roster_preview", [])
+    if preview_rows and "preview_roster_status" not in preview_rows[0]:
+        raise AssertionError("2026 team preview rows should expose preview_roster_status")
     teams_2026 = assert_ok(client, "/teams?season=2026")
     if teams_2026.get("source") == "team_strength_2026_v1" and len(teams_2026.get("teams", [])) != 32:
         raise AssertionError("2026 team strength list should include exactly 32 teams")

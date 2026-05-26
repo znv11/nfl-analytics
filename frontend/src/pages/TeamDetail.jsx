@@ -20,6 +20,7 @@ const UNIT_LABELS = {
 function PreviewTable({ title, rows, navigate }) {
   if (!rows?.length) return null
   const playerTarget = (p) => p.player_key || p.matched_player_key || p.player_name
+  const rosterStatus = (status) => status ? status.replaceAll('_', ' ') : '-'
 
   return (
     <div className="card">
@@ -34,6 +35,7 @@ function PreviewTable({ title, rows, navigate }) {
               <th>Player</th>
               <th>Pos</th>
               <th>Status</th>
+              <th>Roster</th>
               <th>Confidence</th>
               <th>Draft</th>
               <th>College</th>
@@ -52,6 +54,7 @@ function PreviewTable({ title, rows, navigate }) {
                 </td>
                 <td>{p.position || '-'}</td>
                 <td>{p.preview_status || '-'}</td>
+                <td>{rosterStatus(p.preview_roster_status)}</td>
                 <td>{p.preview_confidence || '-'}</td>
                 <td>{p.draft_year ? `${p.draft_year} R${p.draft_round || '-'} P${p.draft_pick || '-'}` : '-'}</td>
                 <td>{p.college || '-'}</td>

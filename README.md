@@ -77,11 +77,11 @@ Known current gap: the local app is not fully 2026-season current yet. Public ch
 
 **Team Schedule Context 2026 v1** — schedule/rest/travel context from local 2026 schedule rows. Includes market-win context where preview moneylines exist, rest differentials, short-rest games, neutral games, and approximate road travel. This is schedule context, not team quality by itself.
 
-**2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, and validation needs. It does not overwrite `players_master.csv`.
+**2026 Preview Player Index** — separate current-context layer built from local preview outputs. It flags known rookies, 2026 depth-chart appearances, roster movement, preview-only players, confidence, roster-status context, and validation needs. It does not overwrite `players_master.csv`.
 
 Explicit preview-team overrides live in `scripts/preview_2026_team_overrides.csv`. They are only used when newer/high-priority preview sources agree over older or conflicting local rows, and the builder records `team_override_applied_2026` plus the reason/source labels in the derived preview output.
 
-Preview identity overrides live in `scripts/preview_2026_identity_overrides.csv`. They fill source-labeled position/team/status gaps in the additive preview layer only; they do not mutate the trusted local player index.
+Preview identity overrides live in `scripts/preview_2026_identity_overrides.csv`. They fill source-labeled position/team/status gaps in the additive preview layer only; they do not mutate the trusted local player index. Free-agent, unassigned-rookie, and retired-before-roster labels should be surfaced in search and team preview tables so unknown team context is visible instead of silently looking complete.
 
 ## API Endpoints
 

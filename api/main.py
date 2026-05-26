@@ -321,6 +321,7 @@ def _preview_identity(row) -> dict:
         "sources": nan_to_none(row.get("preview_sources")),
         "preview_status": nan_to_none(row.get("preview_status")),
         "preview_confidence": nan_to_none(row.get("preview_confidence")),
+        "preview_roster_status": nan_to_none(row.get("preview_roster_status")),
         "needs_validation": truthy(row.get("needs_validation")),
         "team_conflict_2026": truthy(row.get("team_conflict_2026")),
         "result_type": "preview_player" if not truthy(row.get("is_in_players_master")) else "nfl_player",
@@ -1906,8 +1907,9 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
             out = []
             cols = [
                 "player_key", "player_name", "position", "preview_team", "latest_local_team",
-                "preview_status", "preview_confidence", "is_current_rookie",
+                "preview_status", "preview_confidence", "preview_roster_status", "is_current_rookie",
                 "has_depth_chart_2026", "has_roster_movement_2026", "needs_validation",
+                "identity_override_applied_2026", "identity_override_reason_2026",
                 "draft_year", "draft_round", "draft_pick", "college",
             ]
             for _, r in frame.head(limit).iterrows():

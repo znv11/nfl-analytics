@@ -27,11 +27,11 @@ python3 -m uvicorn api.main:app --reload
 ## Notes
 
 - Search uses the local player index and autocomplete API.
-- Autocomplete badges should distinguish `2026 Draft`, `2025 Rookie`, `2026 Preview`, `2026 Depth`, `Needs Check`, and `Current` instead of collapsing everything into generic labels.
+- Autocomplete badges should distinguish `2026 Draft`, `2025 Rookie`, `2026 Preview`, `2026 Depth`, `Free Agent`, `Unassigned`, `Retired`, `Needs Check`, and `Current` instead of collapsing everything into generic labels.
 - Player navigation should use stable `player_key` values when available; run `python3 scripts/audit_player_identity.py` from the repo root after changing player links.
 - Exact player-key and exact normalized-name matches must win before fuzzy/model lookup. This prevents wrong-player reports such as a preview-only player resolving to a similarly named historical player.
 - Player reports can show Internal Grade v1 and Availability Risk v0 when available.
-- 2026 preview cards should show validation flags, preview/local team differences, and source-labeled team override reasons when available.
+- 2026 preview cards and team preview tables should show validation flags, roster-status context, preview/local team differences, and source-labeled team override reasons when available.
 - The Teams page must preserve season context: 2026 links should open 2026 preview pages, not fall back to 2024 team cards.
 - The Draft page must keep access to historical model years while clearly labeling 2026 Draft Class and 2025 Draft Class views.
 - Missing data is expected for some historical, rookie, and not-yet-current 2026 records.

@@ -4,6 +4,9 @@ import { searchPlayers } from '../api'
 
 function suggestionBadge(player) {
   if (player.result_type === 'draft_prospect') return { text: '2026 Draft', tone: 'preview' }
+  if (player.preview_roster_status === 'free_agent') return { text: 'Free Agent', tone: 'preview' }
+  if (player.preview_roster_status === 'unassigned_rookie_preview') return { text: 'Unassigned', tone: 'preview' }
+  if (player.preview_roster_status === 'retired_before_nfl_roster') return { text: 'Retired', tone: 'preview' }
   if (player.team_conflict_2026 || player.needs_validation) return { text: 'Needs Check', tone: 'preview' }
   if (player.preview_status?.includes('rookie')) return { text: '2025 Rookie', tone: 'preview' }
   if (player.result_type === 'preview_player' || player.preview_status?.includes('preview_only')) return { text: '2026 Preview', tone: 'preview' }
