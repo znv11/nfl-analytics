@@ -39,7 +39,7 @@ Local data is not tracked in git. On the Mac Mini checked on 2026-05-23:
 - Availability risk v0: 15,016 players
 - 2026 preview player index: 15,843 rows, including 742 preview-only players
 - Preview validation: 1,393 rows need validation, with 0 remaining team conflicts after source-priority cleanup and 8 explicit source-labeled team overrides
-- Preview identity overrides: 24 source-labeled position/team/status fixes without editing `players_master.csv`
+- Preview identity overrides: 38 source-labeled position/team/status fixes without editing `players_master.csv`
 - Preview missing identity triage: 21 rows total, 21 missing team, 0 missing position, 0 missing both; 7 are labeled free-agent/no-team rows and 14 are rookie/no-team rows
 - Team Schedule Context 2026 v1: 32 teams, 544 team-game rows
 
