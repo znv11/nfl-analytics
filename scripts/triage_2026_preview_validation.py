@@ -146,6 +146,9 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
     needs = truthy(df["needs_validation"])
     low_conf = df["preview_confidence"].fillna("") == "low"
     preview_only = ~truthy(df["is_in_players_master"])
+    missing_team = missing["preview_team"].isna() if "preview_team" in missing.columns else pd.Series(dtype=bool)
+    missing_position = missing["position"].isna() if "position" in missing.columns else pd.Series(dtype=bool)
+    missing_both = missing_team & missing_position
     lines = [
         "# 2026 Preview Validation Triage",
         "",
@@ -159,6 +162,9 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
         f"- preview-only: {int(preview_only.sum()):,}",
         f"- team conflicts: {len(conflicts):,}",
         f"- missing team or position: {len(missing):,}",
+        f"- missing team: {int(missing_team.sum()):,}",
+        f"- missing position: {int(missing_position.sum()):,}",
+        f"- missing both: {int(missing_both.sum()):,}",
         "",
         "## Team Conflict Buckets",
         "",
@@ -187,6 +193,8 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
     if missing.empty:
         lines.append("- No missing team/position rows.")
     else:
+        lines.append("Counts below are report-only triage; they do not modify the trusted player index.")
+        lines.append("")
         lines.append("| Player | Pos | Team | Status | Sources |")
         lines.append("|---|---|---|---|---|")
         for _, row in missing.head(60).iterrows():
