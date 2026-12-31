@@ -16,19 +16,17 @@ Aggregates:
   Defense:
     - def_epa_per_play (lower = better defender)
 
-Saves:
-  data/nflverse/pbp_epa_player_season.csv
-  data/nflverse/pbp_epa_team_season.csv
+Saves data/nflverse/pbp_epa_{qb,rusher,receiver,defense,team}.csv
 
-NOTE: PBP data is large (~1-2GB total for 2012-2024). Pull uses
-      include_participation=False to skip participation data (saves ~40%).
-      Each season is saved incrementally so the pull is resumable.
+Each season is cached in data/nflverse/pbp_raw/, so later runs are quick. Delete a cached season
+to download it again.
 """
 
 import os
 import warnings
 import pandas as pd
-import nfl_data_py as nfl
+
+from download_utils import LAST_SEASON, NFLVERSE_URL, fail, finish, read_url, save_table
 
 warnings.filterwarnings("ignore")
 
@@ -36,11 +34,11 @@ NV = os.path.join(os.path.dirname(__file__), "..", "data", "nflverse")
 PBP_DIR = os.path.join(NV, "pbp_raw")
 os.makedirs(PBP_DIR, exist_ok=True)
 
-SEASONS = list(range(2012, 2025))
+SEASONS = list(range(2012, LAST_SEASON + 1))
 
 # Minimal columns needed — avoids loading the full ~400-column PBP
 COLS = [
-    "play_id", "game_id", "season", "week", "season_type", "game_type",
+    "play_id", "game_id", "season", "week", "season_type",
     "posteam", "defteam",
     # Play type
     "play_type", "pass_attempt", "rush_attempt", "special_teams_play",
@@ -213,24 +211,18 @@ for season in SEASONS:
     cache_path = os.path.join(PBP_DIR, f"pbp_{season}.parquet")
     print(f"\n  Season {season}...")
 
-    # Try cache first
+    pbp = None
     if os.path.exists(cache_path):
-        print(f"    Loading cached {season}...")
         pbp = pd.read_parquet(cache_path)
-    else:
-        print(f"    Pulling from nflverse (this may take 1-2 min)...")
+        if set(COLS) - set(pbp.columns):
+            pbp = None  # cached with fewer columns than this script needs
+    if pbp is None:
+        print("    Downloading...")
         try:
-            available_cols = [c for c in COLS if c in nfl.see_pbp_cols()]
-            pbp = nfl.import_pbp_data(
-                [season],
-                columns=available_cols,
-                include_participation=False,
-                downcast=True,
-            )
+            pbp = read_url(f"{NFLVERSE_URL}pbp/play_by_play_{season}.parquet", columns=COLS)
             pbp.to_parquet(cache_path, index=False)
-            print(f"    Cached {season}: {len(pbp):,} plays")
         except Exception as e:
-            print(f"    [ERROR] {e}")
+            fail(f"play-by-play {season}", e)
             continue
 
     try:
@@ -243,8 +235,7 @@ for season in SEASONS:
         all_team.append(team)
         print(f"    Aggregated: {len(qb)} QBs, {len(rb)} rushers, {len(wr)} receivers")
     except Exception as e:
-        print(f"    [AGGREGATE ERROR] {e}")
-        import traceback; traceback.print_exc()
+        fail(f"EPA totals {season}", e)
 
 # ── Combine and save ──────────────────────────────────────────────────────────
 
@@ -259,10 +250,6 @@ team_df = pd.concat(all_team, ignore_index=True) if all_team else pd.DataFrame()
 for df, name in [(qb_df, "pbp_epa_qb"), (rb_df, "pbp_epa_rusher"),
                   (wr_df, "pbp_epa_receiver"), (def_df, "pbp_epa_defense"),
                   (team_df, "pbp_epa_team")]:
-    if len(df) > 0:
-        path = os.path.join(NV, f"{name}.csv")
-        df.to_csv(path, index=False)
-        print(f"  ✅ {name}.csv — {len(df):,} rows x {df.shape[1]} cols")
+    save_table(df, os.path.join(NV, f"{name}.csv"))
 
-print(f"\n✅ EPA aggregation complete.")
-print(f"   Output: {NV}")
+finish("play-by-play")

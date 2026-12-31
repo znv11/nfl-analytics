@@ -14,6 +14,7 @@ Endpoints:
   GET /rookies                        2026 draft class or 2025 rookies
 """
 
+import glob
 import os
 import ast
 import re
@@ -68,6 +69,13 @@ COLLEGE_NAME_COLUMNS = {
 }
 
 
+def _latest_preview(filename: str) -> str:
+    """Path of a file in the newest 2026 preview folder. Folder names start with the date."""
+    folder = "data/derived/2026_preview"
+    found = sorted(glob.glob(os.path.join(ROOT, folder, "*", filename)))
+    return os.path.relpath(found[-1], ROOT) if found else f"{folder}/{filename}"
+
+
 @app.on_event("startup")
 def load_data():
     """Load local CSVs into memory at startup. Non-fatal if files are missing."""
@@ -78,7 +86,7 @@ def load_data():
         "seasons": "data/derived/player_seasons.csv",
         "availability_risk": "data/derived/availability_risk_v0.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
-        "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
+        "draft_class_2026": _latest_preview("rookies_candidate_2026_draft_preview.csv"),
         "team_schedule_context_2026": "data/derived/team_schedule_context_2026_v1.csv",
         "stats_weekly": "data/nflverse/player_stats_weekly.csv",
         "contracts_current": "data/nflverse/contracts.csv",
@@ -508,7 +516,7 @@ def _prospect_details(row) -> dict:
         "cone": nan_to_none(row.get("cone")),
         "shuttle": nan_to_none(row.get("shuttle")),
         "source": "rookies_candidate_2026_draft_preview.csv",
-        "warning": "From nflverse, pulled May 2026. NFL stats for this class are not loaded.",
+        "warning": "From nflverse. NFL stats for this class are not loaded.",
     }
 
 
@@ -842,7 +850,7 @@ def _college_stats(player_name: str | None, college_name: str | None = None) -> 
             "data/external/college/player_season_stats.csv",
             "data/external/college/player_ppa_season.csv",
         ],
-        "coverage_note": "Local college coverage is strongest for recent players: CFBD player season stats 2004-2024 and college PPA 2013-2024. Older players or missing-source players may not have rows.",
+        "coverage_note": "Local college coverage is strongest for recent players: CFBD player season stats 2004-2025 and college PPA 2013-2025. Older players or missing-source players may not have rows.",
         "player_name": player_name,
         "college": nan_to_none(college_name),
         "cfbd_seasons": cfbd,
@@ -1487,7 +1495,7 @@ def rookies(
         return {
             "count": len(players),
             "source": "draft_class_2026",
-            "warning": "2026 draft class: 257 drafted players plus undrafted combine participants, pulled from nflverse in May 2026. NFL stats for this class are not loaded.",
+            "warning": "2026 draft class: 257 drafted players plus undrafted combine participants from nflverse. NFL stats for this class are not loaded.",
             "players": players,
         }
 

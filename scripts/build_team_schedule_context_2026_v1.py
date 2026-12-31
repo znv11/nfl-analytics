@@ -24,7 +24,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 DERIVED = ROOT / "data" / "derived"
 REPORTS = ROOT / "data" / "reports"
-SCHEDULE_PATH = DERIVED / "2026_preview" / "20260523_233358" / "schedules_2026.csv"
+SCHEDULE_PATH = max(p for p in (DERIVED / "2026_preview").glob("*/schedules_2026.csv"))
 
 TEAM_ALIASES = {
     "ARZ": "ARI",

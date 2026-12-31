@@ -14,7 +14,7 @@ With the data files built locally:
 - 2026 team pages with roster preview and schedule context
 - A DuckDB database of 32 tables, built from CSV and Parquet files
 
-Player stats run through the 2024 season, and Next Gen Stats through 2025. The 2026 rosters and draft class were pulled in May 2026.
+NFL and college stats run through the 2025 season. The 2026 pages are a snapshot from May 2026.
 
 ## What was removed
 
@@ -43,7 +43,7 @@ research/     Rookie backtest and my senior thesis on NFL salary cap spending
 archive/      Older model code and notebooks (does not run)
 ```
 
-`python3 scripts/pipeline.py --list` shows every step in order. The local build steps were re-run in December 2026. The download steps were not, so expect some to need fixes if a source has changed.
+`python3 scripts/pipeline.py --list` shows every step in order. All steps were run and checked in December 2026. If a download fails, the script keeps the old file and stops with an error. If one season comes back too short, it keeps the old rows for that season and prints a note.
 
 ## Run it
 

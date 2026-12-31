@@ -271,8 +271,8 @@ def build_report(players: pd.DataFrame, seasons: pd.DataFrame, dataset_summary: 
         "min_player_season": clean_int(seasons["season"].min()) if not seasons.empty else None,
         "datasets": dataset_summary,
         "known_gaps": [
-            "Local draft pick files currently stop at 2024.",
-            "Local depth chart file currently stops at 2024.",
+            "The 2026 draft class is only in the 2026 preview files.",
+            "The 2025 depth charts use a new format and are in their own file.",
             "2026 rosters, injuries, snap counts and season stats have not been pulled.",
         ],
     }

@@ -1,163 +1,88 @@
 """
-Pull college football data from collegefootballdata.com API.
+Download college data from CollegeFootballData.com.
 
-Endpoints pulled:
-  1. Player season stats (2004-2024)         — /stats/player/season
-  2. Recruiting player ratings (2000-2024)   — /recruiting/players
-  3. Team season stats (2004-2024)           — /stats/season
-  4. Player usage (2013-2024)               — /player/usage
-  5. Returning production (2014-2024)        — /player/returning
-  6. Transfer portal (2019-2024)             — /transferportal/players
+Needs CFB_API_KEY in .env (free key from collegefootballdata.com). A full run makes about 230 calls;
+the free plan has a monthly limit. Saves to data/external/college/.
 
-Saves to: data/external/college/
+  python3 scripts/pull_college_football.py                              # everything
+  python3 scripts/pull_college_football.py --only games transfer_portal # only these
 """
 
+import argparse
 import os
+import sys
 import time
-import requests
+
 import pandas as pd
 from dotenv import load_dotenv
 
-load_dotenv()
+from download_utils import EXTERNAL, LAST_SEASON, ROOT, fail, finish, get, save_table
 
-API_KEY = os.getenv("CFB_API_KEY")
-if not API_KEY:
-    raise EnvironmentError("CFB_API_KEY not set. Add it to your .env file.")
-BASE_URL = "https://api.collegefootballdata.com"
-OUT = os.path.join(os.path.dirname(__file__), "..", "data", "external", "college")
-os.makedirs(OUT, exist_ok=True)
+BASE = "https://api.collegefootballdata.com"
+OUT = os.path.join(EXTERNAL, "college")
 
-HEADERS = {
-    "Authorization": f"Bearer {API_KEY}",
-    "Accept": "application/json",
+# file name: (endpoint, first year, season column, extra query)
+TABLES = {
+    "player_season_stats": ("/stats/player/season", 2004, "season", {}),
+    "team_season_stats": ("/stats/season", 2004, "season", {}),
+    "team_advanced_stats": ("/stats/season/advanced", 2004, "season", {}),
+    "games": ("/games", 2004, "season", {}),
+    "game_ppa": ("/ppa/games", 2013, "season", {}),
+    "player_ppa_season": ("/ppa/players/season", 2013, "season", {}),
+    "player_usage": ("/player/usage", 2013, "season", {}),
+    "returning_production": ("/player/returning", 2014, "season", {}),
+    "transfer_portal": ("/player/portal", 2021, "season", {}),
+    "recruiting_players": ("/recruiting/players", 2000, "recruit_year", {"classification": "HighSchool"}),
+    "recruiting_team_rankings": ("/recruiting/teams", 2000, "year", {}),
+    "team_talent": ("/talent", 2015, "year", {}),
+    "draft_picks": ("/draft/picks", 2000, "draft_year", {}),
 }
 
 
-def get(endpoint, params=None):
-    url = f"{BASE_URL}{endpoint}"
-    try:
-        r = requests.get(url, headers=HEADERS, params=params, timeout=60)
-        r.raise_for_status()
-        return r.json()
-    except Exception as e:
-        print(f"  [ERROR] {endpoint} {params}: {e}")
-        return []
+def shape(name, rows, year):
+    """Match each response to the column names used in the local files."""
+    if name == "game_ppa":
+        return pd.json_normalize(rows)
+    if name == "team_advanced_stats":
+        return pd.json_normalize(rows, sep="_", max_level=1)
+    if name == "player_ppa_season":
+        df = pd.json_normalize(rows, sep="_")
+        return df.rename(columns=lambda c: c.replace("averagePPA_", "avg_ppa_").replace("totalPPA_", "total_ppa_"))
+    df = pd.DataFrame(rows)
+    if name == "recruiting_players":
+        df["recruit_year"] = year
+    if name == "draft_picks":
+        df["draft_year"] = year
+    return df
 
 
-def save(df, name):
-    path = os.path.join(OUT, f"{name}.csv")
-    df.to_csv(path, index=False)
-    print(f"  ✅ {name}.csv — {len(df):,} rows x {df.shape[1]} cols")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", nargs="+", choices=list(TABLES), help="run only these downloads")
+    names = parser.parse_args().only or list(TABLES)
+
+    load_dotenv(os.path.join(ROOT, ".env"))
+    key = os.getenv("CFB_API_KEY")
+    if not key:
+        sys.exit("CFB_API_KEY is not set. Get a free key at collegefootballdata.com and add it to .env")
+    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+
+    for i, name in enumerate(names, 1):
+        endpoint, first, season_col, extra = TABLES[name]
+        print(f"\n[{i}/{len(names)}] {name}")
+        frames = []
+        for year in range(first, LAST_SEASON + 1):
+            try:
+                rows = get(BASE + endpoint, headers=headers, params={"year": year, **extra}).json()
+                if rows:
+                    frames.append(shape(name, rows, year))
+            except Exception as e:
+                fail(f"{name} {year}", e)
+            time.sleep(0.2)
+        table = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        save_table(table, os.path.join(OUT, f"{name}.csv"), season_col)
+    finish("college")
 
 
-# ─────────────────────────────────────────────────────────────────
-# 1. PLAYER SEASON STATS (2004-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[1/6] Player season stats 2004-2024...")
-all_player_stats = []
-for year in range(2004, 2025):
-    data = get("/stats/player/season", {"year": year})
-    if data:
-        for row in data:
-            row["season"] = year
-        all_player_stats.extend(data)
-    print(f"       {year}: {len(data):,} rows")
-    time.sleep(0.3)
-
-if all_player_stats:
-    df = pd.DataFrame(all_player_stats)
-    save(df, "player_season_stats")
-
-
-# ─────────────────────────────────────────────────────────────────
-# 2. RECRUITING PLAYER RATINGS (2000-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[2/6] Recruiting player ratings 2000-2024...")
-all_recruiting = []
-for year in range(2000, 2025):
-    data = get("/recruiting/players", {"year": year, "classification": "HighSchool"})
-    if data:
-        for row in data:
-            row["recruit_year"] = year
-        all_recruiting.extend(data)
-    print(f"       {year}: {len(data):,} recruits")
-    time.sleep(0.3)
-
-if all_recruiting:
-    df = pd.DataFrame(all_recruiting)
-    save(df, "recruiting_players")
-
-
-# ─────────────────────────────────────────────────────────────────
-# 3. TEAM SEASON STATS (2004-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[3/6] Team season stats 2004-2024...")
-all_team_stats = []
-for year in range(2004, 2025):
-    data = get("/stats/season", {"year": year})
-    if data:
-        for row in data:
-            row["season"] = year
-        all_team_stats.extend(data)
-    print(f"       {year}: {len(data):,} team-stat rows")
-    time.sleep(0.3)
-
-if all_team_stats:
-    df = pd.DataFrame(all_team_stats)
-    save(df, "team_season_stats")
-
-
-# ─────────────────────────────────────────────────────────────────
-# 4. PLAYER USAGE (snap share, 2013-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[4/6] Player usage 2013-2024...")
-all_usage = []
-for year in range(2013, 2025):
-    data = get("/player/usage", {"year": year})
-    if data:
-        all_usage.extend(data)
-    print(f"       {year}: {len(data):,} rows")
-    time.sleep(0.3)
-
-if all_usage:
-    df = pd.DataFrame(all_usage)
-    save(df, "player_usage")
-
-
-# ─────────────────────────────────────────────────────────────────
-# 5. RETURNING PRODUCTION (2014-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[5/6] Returning production 2014-2024...")
-all_returning = []
-for year in range(2014, 2025):
-    data = get("/player/returning", {"year": year})
-    if data:
-        all_returning.extend(data)
-    print(f"       {year}: {len(data):,} rows")
-    time.sleep(0.3)
-
-if all_returning:
-    df = pd.DataFrame(all_returning)
-    save(df, "returning_production")
-
-
-# ─────────────────────────────────────────────────────────────────
-# 6. TRANSFER PORTAL (2019-2024)
-# ─────────────────────────────────────────────────────────────────
-print("\n[6/6] Transfer portal 2019-2024...")
-all_transfers = []
-for year in range(2019, 2025):
-    data = get("/transferportal/players", {"year": year})
-    if data:
-        for row in data:
-            row["portal_year"] = year
-        all_transfers.extend(data)
-    print(f"       {year}: {len(data):,} transfers")
-    time.sleep(0.3)
-
-if all_transfers:
-    df = pd.DataFrame(all_transfers)
-    save(df, "transfer_portal")
-
-
-print("\nDone. All college data saved to data/external/college/")
+if __name__ == "__main__":
+    main()

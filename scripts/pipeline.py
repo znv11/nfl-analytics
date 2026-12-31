@@ -6,16 +6,17 @@ Runs the data pulls and builds in dependency order. Every step uses open data.
 Usage:
   python3 scripts/pipeline.py --list            # show the steps
   python3 scripts/pipeline.py                   # run all steps
-  python3 scripts/pipeline.py --from 8          # start from step 8
-  python3 scripts/pipeline.py --only 13 14      # run only these steps
-  python3 scripts/pipeline.py --skip 8          # skip a step
+  python3 scripts/pipeline.py --from 6          # start from step 6
+  python3 scripts/pipeline.py --only 9 10      # run only these steps
+  python3 scripts/pipeline.py --skip 4          # skip a step
 
 Notes:
-  - Steps 1-9 download data and OVERWRITE the matching local files. Back up data/ first.
-  - Step 7 needs CFB_API_KEY in .env (free key from collegefootballdata.com).
-  - Step 8 is slow on a first run (about 30 minutes). It reuses its cache afterwards.
-  - The download steps have not been re-run since the December 2026 cleanup. The local
-    build steps (10-15) have.
+  - Steps 1-4 download data. They keep the old rows if a download is missing or too short, and
+    stop the pipeline if one fails.
+  - Step 4 needs CFB_API_KEY in .env (free key from collegefootballdata.com).
+  - The 2026 preview is separate: run pull_2026_preview.py, pull_2026_web_preview.py and then
+    build_team_schedule_context_2026_v1.py before step 10. The web one reads public pages, so
+    check each site's terms first.
 """
 
 import os
@@ -30,21 +31,17 @@ os.chdir(PROJECT_ROOT)
 SCRIPTS = os.path.join(PROJECT_ROOT, "scripts")
 
 STEPS = [
-    (1,  "pull_nflverse_data.py",             "nflverse core files"),
-    (2,  "pull_historical_extension.py",      "extend core files back to 1999"),
-    (3,  "pull_2025_season.py",               "append the 2025 season"),
-    (4,  "pull_nflverse_remaining.py",        "supplementary nflverse files"),
-    (5,  "pull_pfr_advstats.py",              "advanced stats + ESPN team records"),
-    (6,  "pull_external_free.py",             "coaching records, spreads, win totals"),
-    (7,  "pull_college_football.py",          "college stats and recruiting (needs CFB_API_KEY)"),
-    (8,  "pull_pbp_epa.py",                   "play-by-play EPA totals (slow)"),
-    (9,  "pull_non_traditional.py",           "birth dates, weather, contract years, draft value"),
-    (10, "build_ngs_integrated.py",           "combine Next Gen Stats files"),
-    (11, "build_participation_aggregated.py", "participation by player-season"),
-    (12, "build_college_features.py",         "recruiting and college features per player"),
-    (13, "build_player_index.py",             "player index, seasons, availability risk"),
-    (14, "build_2026_preview_index.py",       "2026 preview index"),
-    (15, "build_duckdb.py --force",           "DuckDB database"),
+    (1,  "pull_nflverse.py",                  "nflverse files, 1999 onwards"),
+    (2,  "pull_pbp_epa.py",                   "play-by-play EPA totals"),
+    (3,  "pull_external_free.py",             "team records, betting lines, coaches"),
+    (4,  "pull_college_football.py",          "college stats and recruiting (needs CFB_API_KEY)"),
+    (5,  "pull_non_traditional.py",           "birth dates, weather, contract years, draft value"),
+    (6,  "build_ngs_integrated.py",           "combine Next Gen Stats files"),
+    (7,  "build_participation_aggregated.py", "participation by player-season"),
+    (8,  "build_college_features.py",         "recruiting and college features per player"),
+    (9,  "build_player_index.py",             "player index, seasons, availability risk"),
+    (10, "build_2026_preview_index.py",       "2026 preview index"),
+    (11, "build_duckdb.py --force",           "DuckDB database"),
 ]
 
 

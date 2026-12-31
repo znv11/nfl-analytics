@@ -256,7 +256,6 @@ else:
 section("5/9  Coaching continuity & turnover effects")
 
 # Use schedules.csv directly for full historical range (1999-2025)
-# coach_game_log.csv only covers 2012-2025; schedules has away_coach/home_coach back to 1999
 sched_coach_path = os.path.join(NV, "schedules.csv")
 if os.path.exists(sched_coach_path):
     sched_c = pd.read_csv(sched_coach_path, low_memory=False)
@@ -285,19 +284,9 @@ if os.path.exists(sched_coach_path):
         & coach_by_season["prev_coach"].notna()
     ).astype(int)
 
-    # Years under same HC
-    def count_tenure(group):
-        tenure = 0
-        tenures = []
-        for change in group["hc_change"]:
-            if change:
-                tenure = 0
-            tenure += 1
-            tenures.append(tenure)
-        group["hc_tenure_years"] = tenures
-        return group
-
-    coach_by_season = coach_by_season.groupby("team", group_keys=False).apply(count_tenure)
+    # Years under same HC, counting the current one
+    stint = coach_by_season.groupby("team")["hc_change"].cumsum()
+    coach_by_season["hc_tenure_years"] = coach_by_season.groupby(["team", stint]).cumcount() + 1
     save(coach_by_season, "team_coaching_continuity")
 
     # Turnovers by season (how many teams changed HCs)
@@ -308,7 +297,7 @@ if os.path.exists(sched_coach_path):
     turnover_by_season["hc_change_rate"] = turnover_by_season["hc_changes"] / turnover_by_season["total_teams"]
     save(turnover_by_season, "league_coaching_turnover")
 else:
-    print("  [WARN] schedules.csv not found — run pull_historical_extension.py first")
+    print("  [WARN] schedules.csv not found — run pull_nflverse.py first")
 
 # ── 6. DRAFT CAPITAL EFFICIENCY TABLE ────────────────────────────────────────
 section("6/9  Draft capital curves (Stuart/Johnson/Hill/OTC)")

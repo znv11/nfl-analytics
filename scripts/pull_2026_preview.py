@@ -2,7 +2,7 @@
 Pull a safe 2026 public-data preview.
 
 This script is intentionally non-destructive:
-- pulls only public/free data through nfl_data_py
+- pulls only public/free data from nflverse
 - writes to a timestamped folder under data/derived/2026_preview/
 - never writes to data/nflverse or other raw source folders
 - emits a markdown/json report under data/reports/
@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+
+from download_utils import NFLVERSE_URL, read_url
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,22 +107,26 @@ def build_rookie_preview(draft: pd.DataFrame, combine: pd.DataFrame, label: str)
 
 
 def pull_sources() -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
-    import nfl_data_py as nfl
+    def seasons(path, year):
+        df = read_url(NFLVERSE_URL + path)
+        return df[df["season"] == year]
 
     data = {}
     errors = {}
     pulls = {
-        "schedules_2026": lambda: nfl.import_schedules([SEASON]),
-        "draft_picks_current_rookies_2025": lambda: nfl.import_draft_picks([CURRENT_ROOKIE_DRAFT_SEASON]),
-        "combine_current_rookies_2025": lambda: nfl.import_combine_data([CURRENT_ROOKIE_DRAFT_SEASON]),
-        "draft_picks_candidate_2026": lambda: nfl.import_draft_picks([SEASON]),
-        "combine_candidate_2026": lambda: nfl.import_combine_data([SEASON]),
-        "depth_charts_2026_raw": lambda: nfl.import_depth_charts([SEASON]),
+        "schedules_2026": lambda: seasons("schedules/games.csv", SEASON),
+        "draft_picks_current_rookies_2025": lambda: seasons("draft_picks/draft_picks.parquet", CURRENT_ROOKIE_DRAFT_SEASON),
+        "combine_current_rookies_2025": lambda: seasons("combine/combine.parquet", CURRENT_ROOKIE_DRAFT_SEASON),
+        "draft_picks_candidate_2026": lambda: seasons("draft_picks/draft_picks.parquet", SEASON),
+        "combine_candidate_2026": lambda: seasons("combine/combine.parquet", SEASON),
+        "depth_charts_2026_raw": lambda: read_url(f"{NFLVERSE_URL}depth_charts/depth_charts_{SEASON}.parquet"),
     }
 
     for name, fn in pulls.items():
         try:
             data[name] = fn()
+            if data[name].empty:
+                errors[name] = 'download was empty'
         except Exception as exc:
             data[name] = pd.DataFrame()
             errors[name] = f"{type(exc).__name__}: {str(exc)[:240]}"
@@ -177,6 +183,8 @@ def main() -> None:
     REPORTS.mkdir(parents=True, exist_ok=True)
     out_dir = PREVIEW_ROOT / args.run_id
     data, errors = pull_sources()
+    if errors:
+        raise SystemExit(f"Nothing written. Downloads failed: {errors}")
 
     cleaned_depth = clean_depth(data["depth_charts_2026_raw"])
     rookie_preview = build_rookie_preview(
@@ -215,8 +223,8 @@ def main() -> None:
         "errors": errors,
         "known_gaps": [
             "This preview does not include 2026 weekly rosters, injuries, snap counts, or seasonal stats.",
-            "nfl_data_py draft season 2025 contains Cam Ward and the current rookie class present in local data.",
-            "nfl_data_py draft season 2026 is kept as candidate/future draft context until independently validated.",
+            "Draft season 2025 is the 2025 rookie class.",
+            "Draft season 2026 is the 2026 draft class.",
             "Depth chart data is public but needs validation before it becomes roster truth.",
             "Rookie preview rows are draft/combine context, not trained rookie projections yet.",
         ],
