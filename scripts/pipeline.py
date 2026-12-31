@@ -1,37 +1,21 @@
 """
-NFL Analytics Pipeline — Master Run Script
-==========================================
-Runs all data collection and build scripts in the correct dependency order.
-
-Run order:
-  1.  pull_historical_extension.py   — nflverse core (1999-2024)
-  2.  pull_2025_season.py            — 2025 season append
-  3.  pull_nflverse_remaining_v2.py  — supplementary nflverse files
-  4.  pull_pfr_advstats.py           — PFR advanced + ESPN team records
-  5.  pull_external_free.py          — coaching records, spread lines
-  6.  scrape_salary_cap.py           — OTC salary cap (web scrape, slow)
-  7.  pull_pbp_epa.py                — Play-by-play EPA aggregation (slow)
-  8.  pull_non_traditional.py        — RAS, RAE, conditions, contract year, etc.
-  9.  build_master_v3.py             — NFL_Master_v3.csv (2012-2023, 461 cols)
- 10.  build_master_2024_extension.py — NFL_2024_2025_extension.csv
- 11.  build_master_unified.py        — NFL_Master_unified.csv (2012-2025)
- 12.  build_pff_integrated.py        — wide-join NFL PFF files -> pff_nfl_integrated.csv
- 13.  build_ngs_integrated.py        — combine NGS files -> ngs_integrated.csv
- 14.  build_participation_aggregated.py — aggregate PBP participation to player-season
- 15.  build_master_v4.py             — join PFF + NGS + college -> NFL_Master_v4.csv
- 16.  build_master_v5.py             — build all-position roster-spine master -> NFL_Master_v5.csv
+NFL Analytics Pipeline
+======================
+Runs the data pulls and builds in dependency order. Every step uses open data.
 
 Usage:
-  python3 scripts/pipeline.py                    # run all steps
+  python3 scripts/pipeline.py --list            # show the steps
+  python3 scripts/pipeline.py                   # run all steps
   python3 scripts/pipeline.py --from 8          # start from step 8
-  python3 scripts/pipeline.py --only 9 10       # run only steps 9 and 10
-  python3 scripts/pipeline.py --skip 6 7        # skip slow scraping steps
+  python3 scripts/pipeline.py --only 13 14      # run only these steps
+  python3 scripts/pipeline.py --skip 8          # skip a step
 
 Notes:
-  - Step 6 (OTC scrape) takes ~15 min for a full run; cached files reused on re-run
-  - Step 7 (PBP EPA) takes ~30 min first run; parquet cache reused after
-  - Steps 1-5 are fast (~1-3 min each)
-  - Re-running any step is safe — all scripts are idempotent
+  - Steps 1-9 download data and OVERWRITE the matching local files. Back up data/ first.
+  - Step 7 needs CFB_API_KEY in .env (free key from collegefootballdata.com).
+  - Step 8 is slow on a first run (about 30 minutes). It reuses its cache afterwards.
+  - The download steps have not been re-run since the December 2026 cleanup. The local
+    build steps (10-15) have.
 """
 
 import os
@@ -46,30 +30,30 @@ os.chdir(PROJECT_ROOT)
 SCRIPTS = os.path.join(PROJECT_ROOT, "scripts")
 
 STEPS = [
-    (1,  "pull_historical_extension.py",   "nflverse core datasets (1999–2024)"),
-    (2,  "pull_2025_season.py",             "2025 season data append"),
-    (3,  "pull_nflverse_remaining_v2.py",   "supplementary nflverse files"),
-    (4,  "pull_pfr_advstats.py",            "PFR advanced stats + ESPN team records"),
-    (5,  "pull_external_free.py",           "coaching records, spread/moneylines"),
-    (6,  "scrape_salary_cap.py",            "OTC salary cap scrape (slow, ~15 min)"),
-    (7,  "pull_pbp_epa.py",                 "PBP EPA aggregation (slow, ~30 min)"),
-    (8,  "pull_non_traditional.py",         "RAS, RAE, conditions, contract year, draft capital"),
-    (9,  "build_master_v3.py",              "build NFL_Master_v3.csv (2012–2023)"),
-    (10, "build_master_2024_extension.py",  "build NFL_2024_2025_extension.csv"),
-    (11, "build_master_unified.py",         "unify v3 + extension -> NFL_Master_unified.csv (2012-2025)"),
-    (12, "build_pff_integrated.py",         "wide-join all NFL PFF files -> pff_nfl_integrated.csv"),
-    (13, "build_ngs_integrated.py",         "combine NGS passing/rushing/receiving -> ngs_integrated.csv"),
-    (14, "build_participation_aggregated.py", "aggregate PBP participation to player-season level"),
-    (15, "build_master_v4.py",              "join PFF + NGS + college data -> NFL_Master_v4.csv"),
-    (16, "build_master_v5.py",              "build all-position roster-spine master -> NFL_Master_v5.csv"),
+    (1,  "pull_nflverse_data.py",             "nflverse core files"),
+    (2,  "pull_historical_extension.py",      "extend core files back to 1999"),
+    (3,  "pull_2025_season.py",               "append the 2025 season"),
+    (4,  "pull_nflverse_remaining.py",        "supplementary nflverse files"),
+    (5,  "pull_pfr_advstats.py",              "advanced stats + ESPN team records"),
+    (6,  "pull_external_free.py",             "coaching records, spreads, win totals"),
+    (7,  "pull_college_football.py",          "college stats and recruiting (needs CFB_API_KEY)"),
+    (8,  "pull_pbp_epa.py",                   "play-by-play EPA totals (slow)"),
+    (9,  "pull_non_traditional.py",           "birth dates, weather, contract years, draft value"),
+    (10, "build_ngs_integrated.py",           "combine Next Gen Stats files"),
+    (11, "build_participation_aggregated.py", "participation by player-season"),
+    (12, "build_college_features.py",         "recruiting and college features per player"),
+    (13, "build_player_index.py",             "player index, seasons, availability risk"),
+    (14, "build_2026_preview_index.py",       "2026 preview index"),
+    (15, "build_duckdb.py --force",           "DuckDB database"),
 ]
 
 
 def run_step(num, script, description):
-    path = os.path.join(SCRIPTS, script)
+    name, *extra = script.split()
+    path = os.path.join(SCRIPTS, name)
     if not os.path.exists(path):
-        print(f"\n[{num}] SKIP  {description} — script not found: {script}")
-        return True
+        print(f"\n[{num}] Script not found: {script}")
+        return False
 
     print(f"\n{'='*65}")
     print(f"  Step {num}/{len(STEPS)}: {description}")
@@ -78,7 +62,7 @@ def run_step(num, script, description):
 
     t0 = time.time()
     result = subprocess.run(
-        [sys.executable, path],
+        [sys.executable, path, *extra],
         cwd=PROJECT_ROOT,
     )
     elapsed = time.time() - t0
@@ -99,7 +83,13 @@ def main():
                         help="Run only these step numbers")
     parser.add_argument("--skip", nargs="+", type=int, default=[],
                         help="Skip these step numbers")
+    parser.add_argument("--list", action="store_true", help="Show the steps and exit")
     args = parser.parse_args()
+
+    if args.list:
+        for num, script, desc in STEPS:
+            print(f"{num:>3}  {script:<36} {desc}")
+        return
 
     steps_to_run = []
     for num, script, desc in STEPS:
@@ -130,6 +120,7 @@ def main():
         print("  ✅ Pipeline complete.")
     else:
         print(f"  ❌ Pipeline failed at step {failed[0][0]}: {failed[0][1]}")
+        sys.exit(1)
     print(f"{'='*65}\n")
 
 

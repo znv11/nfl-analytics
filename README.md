@@ -1,25 +1,24 @@
 # NFL Player Analytics Platform
 
-A personal project for exploring NFL players, contracts and draft prospects: a Python data pipeline, a DuckDB database, XGBoost models, a FastAPI backend and a React frontend.
+A personal project for exploring NFL players, contracts and draft classes: a Python data pipeline, a DuckDB database, a FastAPI backend and a React frontend.
 
-> **Status (December 2026): paused.** The original models used licensed player grades that I no longer have access to. That data, and every model and ranking built from it, has been removed. The code is here to show how the system works. **No data is included in this repo.**
+> **Status (December 2026): paused.** The original models used licensed player grades that I no longer have access to. That data, and every model and ranking built from it, has been removed. The app now runs only on data that doesn't need that licence. **No data is included in this repo.**
 
-## What works today
+## What works
 
-With the non-licensed data files built locally:
+With the data files built locally:
 
-- Player search with fuzzy name matching, and player reports covering contract, tracking stats, college and injury history
-- A 2026 draft class board
-- Team pages with roster and schedule context
-- A DuckDB database of 31 tables, built from CSV and Parquet files
+- Player search with fuzzy name matching
+- Player reports: career stats, current contract, Next Gen Stats, college stats, recruiting and an availability score
+- The 2026 draft class and the 2025 rookies
+- 2026 team pages with roster preview and schedule context
+- A DuckDB database of 32 tables, built from CSV and Parquet files
 
-## What needs rebuilding
+Player stats run through the 2024 season, and Next Gen Stats through 2025. The 2026 rosters and draft class were pulled in May 2026.
 
-These pages load but are empty until the models are rebuilt on open data:
+## What was removed
 
-- Surplus value rankings (predicted market value compared with actual cap hit)
-- Player grades and team strength
-- Rookie projections
+Contract value rankings, player grades, team strength and rookie projections all depended on the licensed grades. The code is in `archive/` for reference and doesn't run.
 
 ## Rookie projection test
 
@@ -37,25 +36,27 @@ Before rebuilding the rookie model, I tested whether college stats predict a pla
 ## How it's built
 
 ```
-scripts/      Data pulls, dataset builds, model training, checks
+scripts/      Data downloads, dataset builds and checks
 api/          FastAPI app
 frontend/     React + Vite app
-notebooks/    Model development (saved results removed)
 research/     Rookie backtest and my senior thesis on NFL salary cap spending
+archive/      Older model code and notebooks (does not run)
 ```
 
-`scripts/pipeline.py` describes the original full pipeline. Some of its steps depended on the removed data or on scripts not included here, so it won't run from start to finish.
+`python3 scripts/pipeline.py --list` shows every step in order. The local build steps were re-run in December 2026. The download steps were not, so expect some to need fixes if a source has changed.
 
 ## Run it
 
 ```bash
 pip install -r requirements.txt
-python3 scripts/build_duckdb.py             # builds the database from local data files
+python3 scripts/pipeline.py                 # downloads data and builds the local files
 python3 -m uvicorn api.main:app --reload    # API on :8000
 cd frontend && npm install && npm run dev   # app on :5173
 ```
 
-Without the data files, the app starts but has little to show.
+College data needs a free key from CollegeFootballData.com, saved as `CFB_API_KEY` in a `.env` file. The 2026 preview needs two more downloads first: `pull_2026_preview.py` and `pull_2026_web_preview.py`. Without the data files, the app starts but has nothing to show.
+
+`bash scripts/quality_gate.sh` runs the checks.
 
 ## Data sources
 

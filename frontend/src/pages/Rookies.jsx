@@ -6,41 +6,31 @@ import TeamBadge from '../components/TeamBadge'
 import { useFetch } from '../hooks/useFetch'
 
 const POSITIONS = ['', 'QB', 'RB', 'WR', 'TE', 'OL', 'OT', 'DL', 'EDGE', 'LB', 'DB', 'CB', 'S', 'K', 'P']
-const FALLBACK_HISTORICAL_YEARS = Array.from({ length: 25 }, (_, i) => String(2024 - i))
 
 export default function Rookies() {
   const navigate = useNavigate()
   const [position, setPosition] = useState('')
-  const [draftYear, setDraftYear] = useState('all')
+  const [draftYear, setDraftYear] = useState('2026')
 
   const { data, loading, error } = useFetch(
     () => fetchRookies({
       position: position || undefined,
-      draftYear: /^\d+$/.test(draftYear) ? draftYear : undefined,
-      mode: draftYear === 'all' ? 'historical' : undefined,
+      draftYear,
     }),
     [position, draftYear]
   )
 
   const players = data?.players || []
-  const historicalYears = (data?.available_draft_years?.length ? data.available_draft_years : FALLBACK_HISTORICAL_YEARS).map(String)
-  const draftClassYears = ['2026', '2025', ...historicalYears.filter(year => year !== '2025' && year !== '2026')]
-  const isProspectBoard = data?.source === 'draft_class_2026'
-  const isCurrentRookieContext = data?.source === 'players_preview_2026'
-  const projectionValue = (p) => p.projected_internal_grade_v1 ?? p.projected_yr1_3_grade
+  const is2026 = draftYear === '2026'
 
   return (
     <div className="page-container">
       <div className="page-header">
         <h1>Draft Class</h1>
         <p className="sub">
-          {draftYear === 'all'
-            ? 'All modeled historical draft classes use the local rookie model, including projected year 1-3 grade where available.'
-            : data?.source === 'draft_class_2026'
-            ? '2026 draft prospects from local preview files. Team and pick fields are candidate context until the real draft/rosters are final.'
-            : data?.source === 'players_preview_2026'
-              ? '2025 draft class shown in 2026 season roster context. Some players are preview-only until official roster data catches up.'
-              : 'Historical draft classes use the local rookie model, including projected year 1-3 grade where modeled.'}
+          {is2026
+            ? 'All 257 picks from the 2026 draft, plus combine participants who were not drafted.'
+            : 'The 2025 draft class with the 2026 team shown in local preview files.'}
         </p>
       </div>
 
@@ -48,10 +38,8 @@ export default function Rookies() {
         <div className="filter-group">
           <label>Draft Class</label>
           <select value={draftYear} onChange={e => setDraftYear(e.target.value)}>
-            <option value="all">All Historical Draft Classes</option>
-            {draftClassYears.map(year => (
-              <option key={year} value={year}>{year} Draft Class</option>
-            ))}
+            <option value="2026">2026 Draft Class</option>
+            <option value="2025">2025 Draft Class</option>
           </select>
         </div>
         <div className="filter-group">
@@ -75,12 +63,10 @@ export default function Rookies() {
                 <tr>
                   <th>#</th>
                   <th>Player</th>
-                  <th>{isProspectBoard ? 'Candidate Team' : 'Team'}</th>
+                  <th>Team</th>
                   <th>Pos</th>
                   <th>Draft</th>
                   <th>College</th>
-                  {!isProspectBoard && <th>Pre-Draft</th>}
-                  <th>Projection</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -95,18 +81,11 @@ export default function Rookies() {
                     </td>
                     <td><TeamBadge team={p.team} /></td>
                     <td><span className="pos-chip" style={{ fontSize: '0.72rem' }}>{p.position}</span></td>
-                    <td><span className="mono">{p.draft_year || '-'} / R{p.draft_round || '-'} / P{p.draft_pick || '-'}</span></td>
+                    <td><span className="mono">{p.draft_pick ? `R${p.draft_round} / P${p.draft_pick}` : '-'}</span></td>
                     <td className="wrap">{p.college || '-'}</td>
-                    {!isProspectBoard && <td><span className="value-sm">{p.pre_draft_grade?.toFixed?.(1) ?? 'not modeled'}</span></td>}
-                    <td>
-                      <span className="value-sm">{projectionValue(p)?.toFixed?.(1) ?? 'not modeled'}</span>
-                      {p.projection_basis_v1 && (
-                        <div className="muted-xs">{p.projection_basis_v1.replaceAll('_', ' ')}</div>
-                      )}
-                    </td>
                     <td>
                       <span className={`grade-bucket bucket-${p.needs_validation ? 'depth' : 'strong'}`}>
-                        {isProspectBoard ? (p.projection_confidence_v1 || 'prospect') : isCurrentRookieContext ? (p.preview_confidence || '-') : (p.recruiting_stars || '-')}
+                        {is2026 ? (p.draft_pick ? 'drafted' : 'not drafted') : p.needs_validation ? 'needs check' : (p.preview_confidence || '-')}
                       </span>
                     </td>
                   </tr>

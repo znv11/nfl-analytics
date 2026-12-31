@@ -8,7 +8,6 @@ export default function Nav() {
         NFL<span>Analytics</span>
       </NavLink>
       <div className="nav-links">
-        <NavLink to="/rankings" className={({ isActive }) => isActive ? 'active' : ''}>Rankings</NavLink>
         <NavLink to="/teams"    className={({ isActive }) => isActive ? 'active' : ''}>Teams</NavLink>
         <NavLink to="/rookies"  className={({ isActive }) => isActive ? 'active' : ''}>Draft</NavLink>
         <NavLink to="/preview"  className={({ isActive }) => isActive ? 'active' : ''}>Preview</NavLink>

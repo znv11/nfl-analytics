@@ -2,7 +2,7 @@
 Build local player index and player-season coverage tables.
 
 This script is intentionally local-only:
-- reads existing files under data/ and models/
+- reads existing files under data/nflverse/
 - writes new generated files under data/derived/ and data/reports/
 - does not mutate raw source files
 """
@@ -75,6 +75,11 @@ def player_key(row: dict) -> str | None:
     return None
 
 
+def by_week(df: pd.DataFrame) -> pd.DataFrame:
+    """Put roster rows in time order. The nflverse file is not sorted, and later rows win ties."""
+    return df.sort_values(["season", "week"], kind="stable") if not df.empty else df
+
+
 def append_records(records: list[dict], df: pd.DataFrame, source: str, mapping: dict[str, str]):
     if df.empty:
         return
@@ -89,7 +94,7 @@ def append_records(records: list[dict], df: pd.DataFrame, source: str, mapping: 
             records.append(rec)
 
 
-def collapse_players(records: list[dict]) -> pd.DataFrame:
+def collapse_players(records: list[dict], official_names: dict[str, str]) -> pd.DataFrame:
     if not records:
         return pd.DataFrame()
 
@@ -114,6 +119,9 @@ def collapse_players(records: list[dict]) -> pd.DataFrame:
             full = f"{first} {last}".strip()
             out["player_name"] = full or None
 
+        # Roster files spell names inconsistently (AJ/A.J., missing Jr.). Other spellings stay as aliases.
+        out["player_name"] = official_names.get(key) or out["player_name"]
+
         seasons = []
         for col in ("season", "draft_year", "rookie_year", "entry_year"):
             if col in g:
@@ -128,7 +136,9 @@ def collapse_players(records: list[dict]) -> pd.DataFrame:
         latest_named_rows = g.copy()
         if "season" in latest_named_rows:
             latest_named_rows["_season_int"] = latest_named_rows["season"].map(clean_int)
-            latest_named_rows = latest_named_rows.sort_values("_season_int", na_position="first")
+            latest_named_rows = latest_named_rows.sort_values(
+                "_season_int", na_position="first", kind="stable"
+            )
         for _, team_row in latest_named_rows.iterrows():
             team_val = clean_str(team_row.get("team")) or clean_str(team_row.get("current_team"))
             pos_val = clean_str(team_row.get("position"))
@@ -155,8 +165,7 @@ def collapse_players(records: list[dict]) -> pd.DataFrame:
         source_values = [s for s in source_values if s]
         out["sources"] = "|".join(source_values)
         for source in [
-            "rosters", "rosters_weekly", "master_v5", "draft_picks", "rookie_projection",
-            "offense_model_2024", "defense_model_2024", "ol_model_2024",
+            "rosters", "rosters_weekly", "draft_picks",
         ]:
             out[f"has_{source}"] = source in source_values
 
@@ -181,23 +190,9 @@ def collapse_players(records: list[dict]) -> pd.DataFrame:
 def build_player_seasons(players: pd.DataFrame) -> pd.DataFrame:
     pieces = []
 
-    master_cols = [
-        "player_id", "season", "player_name", "position", "team", "pff_id", "pfr_id",
-        "espn_id", "age", "years_exp", "games", "passing_epa", "rushing_epa",
-        "receiving_epa", "pff_off_grades_offense", "pff_def_grades_defense",
-        "pff_blk_grades_pass_block", "cap_hit_m",
-    ]
-    master = read_csv("data/master/NFL_Master_v5.csv")
-    if not master.empty:
-        cols = [c for c in master_cols if c in master.columns]
-        m = master[cols].copy()
-        m["player_key"] = m.apply(lambda r: player_key(r.to_dict()), axis=1)
-        m["has_master_v5"] = True
-        pieces.append(m)
-
-    roster = read_csv("data/nflverse/rosters_weekly.csv")
+    roster = by_week(read_csv("data/nflverse/rosters_weekly.csv"))
     if not roster.empty:
-        r = roster[["player_id", "season", "player_name", "position", "team", "status"]].drop_duplicates()
+        r = roster[["player_id", "season", "player_name", "position", "team", "status"]].drop_duplicates(keep="last")
         r["player_key"] = r.apply(lambda row: player_key(row.to_dict()), axis=1)
         r["has_roster"] = True
         pieces.append(r)
@@ -205,7 +200,7 @@ def build_player_seasons(players: pd.DataFrame) -> pd.DataFrame:
     stats = read_csv("data/nflverse/player_stats_seasonal.csv")
     if not stats.empty:
         stat_cols = [
-            "player_id", "season", "passing_epa", "rushing_epa", "receiving_epa",
+            "player_id", "season", "games", "passing_epa", "rushing_epa", "receiving_epa",
             "passing_yards", "rushing_yards", "receiving_yards",
         ]
         s = stats[[c for c in stat_cols if c in stats.columns]].copy()
@@ -238,6 +233,35 @@ def build_player_seasons(players: pd.DataFrame) -> pd.DataFrame:
     return seasons.sort_values(["player_name", "season"], na_position="last")
 
 
+def build_availability(seasons: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
+    """Availability risk v0: share of 17 games missed, averaged over the last three seasons with stats.
+
+    The local "games" count only covers games with a recorded offensive stat, so this is limited to
+    QB, RB, FB, WR and TE. Other positions would look unavailable when they were playing.
+    """
+    skill = players[players["position"].isin(["QB", "RB", "FB", "WR", "TE"])]
+    rows = []
+    s = seasons[seasons["player_key"].isin(skill["player_key"])].sort_values(["player_key", "season"])
+    for key, group in s.groupby("player_key"):
+        played = group.dropna(subset=["games"]).tail(3)
+        if played.empty:
+            continue
+        games = played["games"].clip(lower=0, upper=17)
+        avg_games = float(games.mean())
+        risk = round((17 - avg_games) / 17 * 100, 1)
+        rows.append({
+            "player_key": key,
+            "availability_risk_v0": risk,
+            "availability_score_v0": round(100 - risk, 1),
+            "avg_games_last3": round(avg_games, 1),
+            "availability_confidence_v0": "high" if len(games) >= 3 else "medium" if len(games) == 2 else "low",
+            "latest_availability_season": int(played["season"].iloc[-1]),
+        })
+    identity = players[["player_key", "player_name", "position", "latest_team", "is_current_local"]]
+    out = pd.DataFrame(rows).merge(identity, on="player_key", how="left")
+    return out.sort_values(["is_current_local", "availability_risk_v0"], ascending=[False, False])
+
+
 def build_report(players: pd.DataFrame, seasons: pd.DataFrame, dataset_summary: dict) -> tuple[dict, str]:
     audit = {
         "players_total": int(len(players)),
@@ -249,8 +273,7 @@ def build_report(players: pd.DataFrame, seasons: pd.DataFrame, dataset_summary: 
         "known_gaps": [
             "Local draft pick files currently stop at 2024.",
             "Local depth chart file currently stops at 2024.",
-            "Existing model ranking files are 2024-specific.",
-            "No live 2026 roster/draft refresh has been run in this local-only pass.",
+            "2026 rosters, injuries, snap counts and season stats have not been pulled.",
         ],
     }
     lines = [
@@ -286,21 +309,9 @@ def main():
         ("rosters", "data/nflverse/rosters.csv"),
         ("rosters_weekly", "data/nflverse/rosters_weekly.csv"),
     ]:
-        df = read_csv(path)
+        df = by_week(read_csv(path))
         dataset_summary[path] = f"{len(df):,} rows, {len(df.columns):,} cols" if not df.empty else "missing"
         append_records(records, df, source, {c: c for c in roster_cols})
-
-    master = read_csv("data/master/NFL_Master_v5.csv")
-    dataset_summary["data/master/NFL_Master_v5.csv"] = (
-        f"{len(master):,} rows, {len(master.columns):,} cols" if not master.empty else "missing"
-    )
-    append_records(records, master, "master_v5", {
-        "player_id": "player_id", "player_name": "player_name", "position": "position",
-        "team": "team", "season": "season", "pff_id": "pff_id", "pfr_id": "pfr_id",
-        "espn_id": "espn_id", "birth_date": "birth_date", "height": "height",
-        "weight": "weight", "college": "college", "entry_year": "entry_year",
-        "rookie_year": "rookie_year",
-    })
 
     draft = read_csv("data/nflverse/draft_picks.csv")
     dataset_summary["data/nflverse/draft_picks.csv"] = (
@@ -312,46 +323,22 @@ def main():
         "college": "college",
     })
 
-    rookie = read_csv("models/model4_rookie_projections.csv")
-    dataset_summary["models/model4_rookie_projections.csv"] = (
-        f"{len(rookie):,} rows, {len(rookie.columns):,} cols" if not rookie.empty else "missing"
-    )
-    append_records(records, rookie, "rookie_projection", {
-        "gsis_id": "gsis_id", "player_name": "player_name", "position": "pos_model",
-        "draft_year": "draft_year", "team": "current_team",
-    })
-
-    for source, path, mapping in [
-        ("offense_model_2024", "models/model1_surplus_rankings_2024.csv", {
-            "player_id": "player_id", "player_name": "player_name", "position": "pos_model",
-            "team": "current_team", "season": "season",
-        }),
-        ("defense_model_2024", "models/model1b_defense_rankings_2024.csv", {
-            "gsis_id": "gsis_id", "player_name": "player", "position": "pos_model",
-            "team": "current_team", "season": "season",
-        }),
-        ("ol_model_2024", "models/model1c_ol_rankings_2024.csv", {
-            "gsis_id": "gsis_id", "player_name": "player_name", "position": "position",
-            "team": "current_team", "season": "season",
-        }),
-    ]:
-        df = read_csv(path)
-        dataset_summary[path] = f"{len(df):,} rows, {len(df.columns):,} cols" if not df.empty else "missing"
-        append_records(records, df, source, mapping)
-
-    players = collapse_players(records)
+    ref = read_csv("data/nflverse/players_ref.csv", ["gsis_id", "display_name"]).dropna()
+    official_names = {f"gsis:{i}": n for i, n in zip(ref["gsis_id"], ref["display_name"])}
+    players = collapse_players(records, official_names)
     seasons = build_player_seasons(players)
+
+    availability = build_availability(seasons, players)
 
     coverage = players[[
         "player_key", "player_name", "position", "latest_team", "first_season", "last_season",
-        "is_current_local", "has_rosters", "has_rosters_weekly", "has_master_v5",
-        "has_draft_picks", "has_rookie_projection", "has_offense_model_2024",
-        "has_defense_model_2024", "has_ol_model_2024",
+        "is_current_local", "has_rosters", "has_rosters_weekly", "has_draft_picks",
     ]].copy()
 
     players.to_csv(DERIVED / "players_master.csv", index=False)
     seasons.to_csv(DERIVED / "player_seasons.csv", index=False)
     coverage.to_csv(DERIVED / "data_coverage.csv", index=False)
+    availability.to_csv(DERIVED / "availability_risk_v0.csv", index=False)
 
     audit, markdown = build_report(players, seasons, dataset_summary)
     (REPORTS / "data_audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
@@ -360,6 +347,7 @@ def main():
     print(f"Wrote {DERIVED / 'players_master.csv'} ({len(players):,} rows)")
     print(f"Wrote {DERIVED / 'player_seasons.csv'} ({len(seasons):,} rows)")
     print(f"Wrote {DERIVED / 'data_coverage.csv'} ({len(coverage):,} rows)")
+    print(f"Wrote {DERIVED / 'availability_risk_v0.csv'} ({len(availability):,} rows)")
     print(f"Wrote {REPORTS / 'data_audit.md'}")
 
 

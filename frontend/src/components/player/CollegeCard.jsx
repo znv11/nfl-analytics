@@ -1,4 +1,3 @@
-import GradeBar from '../GradeBar'
 import { fmtNum } from '../../utils'
 
 function Stars({ count }) {
@@ -52,7 +51,10 @@ export default function CollegeCard({ college, recruiting }) {
             <p className="label" style={{ marginBottom: 10 }}>Pre-Draft</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {college.preDraftGrade != null && (
-                <GradeBar grade={college.preDraftGrade} label="PFF Pre-Draft Grade" />
+                <div className="card-field">
+                  <span className="label">Pre-Draft Grade (CollegeFootballData)</span>
+                  <span className="value-sm">{fmtNum(college.preDraftGrade, 0)}</span>
+                </div>
               )}
               {college.college_ppa_avg != null && (
                 <div className="card-field">

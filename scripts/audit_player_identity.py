@@ -32,7 +32,7 @@ CHECKS = [
     ("Jack Stonehouse", "Jack Stonehouse"),
     ("Tom Brady", "Tom Brady"),
     ("Devin Hester", "Devin Hester"),
-    ("Josh Cribbs", "Joshua Cribbs"),
+    ("Joshua Cribbs", "Josh Cribbs"),
     ("Cam Ward", "Cam Ward"),
     ("Fernando Mendoza", "Fernando Mendoza"),
     ("Rueben Bain Jr.", "Rueben Bain"),

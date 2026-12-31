@@ -3,12 +3,15 @@ NFL Player Intelligence API
 Run: uvicorn api.main:app --reload  (from project root)
 
 Endpoints:
-  GET /player/{name}   full player intelligence report (fuzzy name match)
-  GET /team/{abbr}     team roster audit vs championship template
-  GET /rankings        ranked player list (filterable by position/team/side)
-  GET /rookies         rookie projections (filterable)
-  GET /teams           all 32 teams ranked by gap score
-  GET /health          health check + data status
+  GET /health                         health check + data status
+  GET /players/search                 player and prospect autocomplete
+  GET /players/{player_key}           canonical profile by stable key
+  GET /players/{player_key}/seasons   season history
+  GET /player/{name}                  full player report (exact match first, then fuzzy)
+  GET /preview/players                2026 preview watchlist
+  GET /team/{abbr}                    2026 roster preview + schedule context
+  GET /teams                          all 32 teams
+  GET /rookies                        2026 draft class or 2025 rookies
 """
 
 import os
@@ -44,8 +47,8 @@ def normalize_person_name(value) -> str:
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="NFL Player Intelligence API",
-    description="Surplus scoring, aging curves, scheme fit, rookie projection",
-    version="2.0.0",
+    description="Player reports, 2026 draft class and roster previews from open data",
+    version="3.0.0",
 )
 
 app.add_middleware(
@@ -62,62 +65,31 @@ _LOAD_ERRORS: list = []
 COLLEGE_NAME_COLUMNS = {
     "college_player_stats": "player",
     "college_ppa_season": "name",
-    "ncaa_passing": "player",
-    "ncaa_rushing": "player",
-    "ncaa_receiving": "player",
-    "ncaa_defense": "player",
-    "ncaa_pass_rush": "player",
-    "ncaa_coverage": "player",
-    "ncaa_blocking": "player",
 }
 
 
 @app.on_event("startup")
 def load_data():
-    """Load all model CSVs into memory at startup. Non-fatal if optional files missing."""
+    """Load local CSVs into memory at startup. Non-fatal if files are missing."""
     _LOAD_ERRORS.clear()
+    _DATA.clear()
     files = {
-        "off":      "models/model1_surplus_rankings_2024.csv",
-        "off_sf":   "models/model1_surplus_rankings_with_scheme_fit.csv",
-        "def":      "models/model1b_defense_rankings_2024.csv",
-        "def_sf":   "models/model1b_defense_rankings_with_scheme_fit.csv",
-        "ol":       "models/model1c_ol_rankings_2024.csv",
-        "gaps":     "models/roster_optimizer_team_gaps_2024.csv",
-        "rec":      "models/recruiting_features.csv",
-        "college":  "models/college_ppa_features.csv",
-        "college_player_stats": "data/external/college/player_season_stats.csv",
-        "college_ppa_season": "data/external/college/player_ppa_season.csv",
-        "rookie":   "models/model4_rookie_projections.csv",
-        "inj":      "models/injury_features.csv",
-        "contract": "models/contract_features.csv",
-        "contracts_current": "data/nflverse/contracts.csv",
-        "stats_weekly": "data/nflverse/player_stats_weekly.csv",
-        "return_summary": "api/seeds/return_stats_public_seed.csv",
-        "ncaa_passing": "data/pff/ncaa_passing_summary.csv",
-        "ncaa_rushing": "data/pff/ncaa_rushing_summary.csv",
-        "ncaa_receiving": "data/pff/ncaa_receiving_summary.csv",
-        "ncaa_defense": "data/pff/ncaa_defense_summary.csv",
-        "ncaa_pass_rush": "data/pff/ncaa_defense_pass_rush.csv",
-        "ncaa_coverage": "data/pff/ncaa_defense_coverage.csv",
-        "ncaa_blocking": "data/pff/ncaa_offense_blocking.csv",
-        "ngs":      "models/ngs_features.csv",
-        "pressure": "models/pressure_features.csv",
-        "recv_adv": "models/receiving_advanced_features.csv",
-        "prush":    "models/pass_rush_features.csv",
-        "players":  "data/derived/players_master.csv",
-        "seasons":  "data/derived/player_seasons.csv",
-        "coverage": "data/derived/data_coverage.csv",
-        "internal_grades": "data/derived/internal_player_grades.csv",
-        "internal_grades_v1": "data/derived/internal_player_grades_v1.csv",
+        "players": "data/derived/players_master.csv",
+        "seasons": "data/derived/player_seasons.csv",
         "availability_risk": "data/derived/availability_risk_v0.csv",
-        "team_strength": "data/derived/team_strength_v0.csv",
-        "team_strength_2026": "data/derived/team_strength_2026_v1.csv",
-        "team_schedule_context_2026": "data/derived/team_schedule_context_2026_v1.csv",
-        "rookie_model_v1_2026": "data/derived/rookie_model_v1_2026_projections.csv",
         "players_preview_2026": "data/derived/players_preview_2026.csv",
         "draft_class_2026": "data/derived/2026_preview/20260523_233358/rookies_candidate_2026_draft_preview.csv",
+        "team_schedule_context_2026": "data/derived/team_schedule_context_2026_v1.csv",
+        "stats_weekly": "data/nflverse/player_stats_weekly.csv",
+        "contracts_current": "data/nflverse/contracts.csv",
+        "college_player_stats": "data/external/college/player_season_stats.csv",
+        "college_ppa_season": "data/external/college/player_ppa_season.csv",
+        "rec": "models/recruiting_features.csv",
+        "college": "models/college_ppa_features.csv",
+        "ngs": "data/nflverse/ngs_integrated.csv",
+        "return_summary": "api/seeds/return_stats_public_seed.csv",
     }
-    required = {"off", "def", "ol", "gaps"}
+    required = {"players", "players_preview_2026"}
 
     for key, rel_path in files.items():
         full = p(rel_path)
@@ -138,12 +110,6 @@ def load_data():
 
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-CHAMP_TEMPLATE = {
-    "pff_off": None, "pff_pass": None, "pff_run": None,
-    "pff_def": None, "pff_pass_rush": None, "pff_coverage": None,
-    "pff_run_def": None, "pff_st": None,
-}
-
 TEAM_ALIASES = {
     "chiefs": "KC", "eagles": "PHI", "patriots": "NE",
     "cowboys": "DAL", "packers": "GB", "49ers": "SF",
@@ -168,12 +134,6 @@ TEAM_ALIASES = {
     "washington": "WAS", "miami": "MIA",
 }
 
-OFFENSE_POSITIONS = {"QB", "WR", "RB", "TE"}
-DEFENSE_POSITIONS = {"DL", "LB", "DB"}
-OL_POSITIONS = {"G", "T", "C", "OT", "OG"}
-VALID_POSITIONS = OFFENSE_POSITIONS | DEFENSE_POSITIONS | OL_POSITIONS
-VALID_SIDES = {"offense", "defense", "ol"}
-VALID_CONFIDENCE = {"high", "medium", "low"}
 TEAM_CODE_ALIASES = {
     "ARZ": "ARI",
     "BLT": "BAL",
@@ -190,6 +150,7 @@ TEAM_CODE_ALIASES = {
     "SL": "LA",
     "STL": "LA",
     "SFO": "SF",
+    "LAR": "LA",
     "TAM": "TB",
 }
 FIRST_NAME_ALIASES = {
@@ -285,15 +246,6 @@ def row_to_dict(row, cols):
     return {c: nan_to_none(row.get(c)) for c in cols if c in row.index}
 
 
-def _lookup_advanced(df_key, gsis_id, season=2024):
-    """Return first matching row from a feature df for (gsis_id, season)."""
-    df = _DATA.get(df_key)
-    if df is None or gsis_id is None:
-        return None
-    rows = df[(df["gsis_id"] == gsis_id) & (df["season"] == season)]
-    return rows.iloc[0] if not rows.empty else None
-
-
 def _player_identity(row) -> dict:
     """Return the stable public identity fields for a row from players_master."""
     return {
@@ -338,14 +290,14 @@ def _prospect_identity(row) -> dict:
         "player_key": _prospect_key(row),
         "player_name": nan_to_none(row.get("player_name")),
         "position": nan_to_none(row.get("position")),
-        "team": nan_to_none(row.get("team")),
+        "team": canonical_team_code(row.get("team")),
         "first_season": None,
         "last_season": None,
         "is_current": False,
         "sources": "draft_class_2026",
         "preview_status": "draft_class_2026",
-        "preview_confidence": "medium",
-        "needs_validation": True,
+        "preview_confidence": "high" if pd.notna(row.get("pick")) else "medium",
+        "needs_validation": bool(pd.isna(row.get("pick"))),
         "result_type": "draft_prospect",
         "college": nan_to_none(row.get("college")),
         "draft_year": nan_to_none(row.get("season") or 2026),
@@ -541,9 +493,9 @@ def _prospect_details(row) -> dict:
     return {
         "version": "2026-draft-class",
         "draft_year": nan_to_none(row.get("season") or 2026),
-        "candidate_team": nan_to_none(row.get("team")),
-        "candidate_round": nan_to_none(row.get("round")),
-        "candidate_pick": nan_to_none(row.get("pick")),
+        "draft_team": canonical_team_code(row.get("team")),
+        "draft_round": nan_to_none(row.get("round")),
+        "draft_pick": nan_to_none(row.get("pick")),
         "position": nan_to_none(row.get("position")),
         "position_group": nan_to_none(row.get("category")),
         "college": nan_to_none(row.get("college")),
@@ -555,10 +507,8 @@ def _prospect_details(row) -> dict:
         "broad_jump": nan_to_none(row.get("broad_jump")),
         "cone": nan_to_none(row.get("cone")),
         "shuttle": nan_to_none(row.get("shuttle")),
-        "preview_confidence": "medium",
-        "needs_validation": True,
         "source": "rookies_candidate_2026_draft_preview.csv",
-        "warning": "2026 draft prospect/candidate context. Candidate team and pick are not final NFL roster truth.",
+        "warning": "From nflverse, pulled May 2026. NFL stats for this class are not loaded.",
     }
 
 
@@ -626,9 +576,7 @@ def _player_seasons(player_key: str) -> list[dict]:
     cols = [
         "season", "team", "position", "age", "years_exp", "games", "status",
         "passing_yards", "passing_epa", "rushing_yards", "rushing_epa",
-        "receiving_yards", "receiving_epa", "pff_off_grades_offense",
-        "pff_def_grades_defense", "pff_blk_grades_pass_block", "cap_hit_m",
-        "has_master_v5", "has_roster", "has_player_stats",
+        "receiving_yards", "receiving_epa", "has_roster", "has_player_stats",
     ]
     return [
         {c: nan_to_none(r.get(c)) for c in cols if c in rows.columns}
@@ -885,47 +833,7 @@ def _college_stats(player_name: str | None, college_name: str | None = None) -> 
         "avg_ppa_all", "avg_ppa_pass", "avg_ppa_rush",
         "total_ppa_all", "total_ppa_pass", "total_ppa_rush",
     ])
-    blocking = _college_table("ncaa_blocking", player_name, [
-        "season", "team_name", "position", "player_game_count",
-    ])
-    blocking = [
-        row for row in blocking
-        if str(row.get("position") or "").upper() in {"T", "G", "C", "OT", "OG"}
-    ]
-    pff = {
-        "passing": _college_table("ncaa_passing", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "attempts", "completions", "completion_percent", "yards",
-            "touchdowns", "interceptions", "ypa", "qb_rating",
-            "grades_pass", "grades_offense", "btt_rate", "twp_rate",
-        ]),
-        "rushing": _college_table("ncaa_rushing", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "attempts", "yards", "touchdowns", "ypa", "fumbles",
-        ]),
-        "receiving": _college_table("ncaa_receiving", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "receptions", "targets", "caught_percent", "yards",
-            "touchdowns", "yards_per_reception", "fumbles",
-        ]),
-        "defense": _college_table("ncaa_defense", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "tackles", "assists", "sacks", "hits", "forced_fumbles",
-            "interceptions", "pass_break_ups",
-        ]),
-        "pass_rush": _college_table("ncaa_pass_rush", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "sacks", "hits",
-        ]),
-        "coverage": _college_table("ncaa_coverage", player_name, [
-            "season", "team_name", "position", "player_game_count",
-            "interceptions", "touchdowns",
-        ]),
-        "blocking": blocking,
-    }
-    pff = {key: value for key, value in pff.items() if value}
-
-    if not cfbd and not ppa and not pff:
+    if not cfbd and not ppa:
         return None
 
     return {
@@ -933,14 +841,12 @@ def _college_stats(player_name: str | None, college_name: str | None = None) -> 
         "sources": [
             "data/external/college/player_season_stats.csv",
             "data/external/college/player_ppa_season.csv",
-            "data/pff/ncaa_*_summary.csv",
         ],
-        "coverage_note": "Local college coverage is strongest for recent players: CFBD player season stats 2004-2024, college PPA 2013-2024, and PFF NCAA summaries 2010-2024. Older players or missing-source players may not have rows.",
+        "coverage_note": "Local college coverage is strongest for recent players: CFBD player season stats 2004-2024 and college PPA 2013-2024. Older players or missing-source players may not have rows.",
         "player_name": player_name,
         "college": nan_to_none(college_name),
         "cfbd_seasons": cfbd,
         "ppa": ppa,
-        "pff": pff,
     }
 
 
@@ -1012,9 +918,7 @@ def _current_contract(gsis_id: str | None = None, player_name: str | None = None
 
 def _data_coverage(player_row) -> dict:
     keys = [
-        "has_rosters", "has_rosters_weekly", "has_master_v5", "has_draft_picks",
-        "has_rookie_projection", "has_offense_model_2024",
-        "has_defense_model_2024", "has_ol_model_2024",
+        "has_rosters", "has_rosters_weekly", "has_draft_picks",
     ]
     return {k: bool(player_row.get(k)) for k in keys if k in player_row.index}
 
@@ -1034,39 +938,6 @@ def _find_generated_row(df_key: str, player_key: str | None = None, player_name:
     return rows.iloc[0]
 
 
-def _internal_grade(player_key: str | None = None, player_name: str | None = None) -> dict | None:
-    row = _find_generated_row("internal_grades_v1", player_key, player_name)
-    if row is not None:
-        return {
-            "version": "v1",
-            "internal_grade": nan_to_none(row.get("internal_grade_v1")),
-            "grade_bucket": nan_to_none(row.get("grade_bucket_v1")),
-            "grade_confidence": nan_to_none(row.get("grade_confidence_v1")),
-            "latest_graded_season": nan_to_none(row.get("latest_graded_season_v1")),
-            "graded_seasons": nan_to_none(row.get("graded_seasons_v1")),
-            "latest_season_grade": nan_to_none(row.get("latest_season_grade_v1")),
-            "position_group": nan_to_none(row.get("position_group_v1")),
-            "missing_inputs": nan_to_none(row.get("missing_grade_inputs_v1")),
-        }
-
-    grades = _DATA.get("internal_grades")
-    if grades is None or grades.empty:
-        return None
-
-    row = _find_generated_row("internal_grades", player_key, player_name)
-    if row is None:
-        return None
-
-    grade = row_to_dict(row, [
-        "internal_grade", "grade_bucket", "grade_confidence",
-        "latest_graded_season", "graded_seasons", "latest_season_grade",
-        "latest_position_group",
-    ])
-    grade["version"] = "v0"
-    grade["position_group"] = grade.pop("latest_position_group", None)
-    return grade
-
-
 def _availability_risk(player_key: str | None = None, player_name: str | None = None) -> dict | None:
     row = _find_generated_row("availability_risk", player_key, player_name)
     if row is None:
@@ -1078,116 +949,16 @@ def _availability_risk(player_key: str | None = None, player_name: str | None = 
 
 
 # ── Player lookup ─────────────────────────────────────────────────────────────
-def find_player(name_query: str):
-    """
-    Fuzzy name search across offense, defense, and OL 2024 rankings.
-    Returns (row, source) or (None, None).
-    """
-    if not name_query or not name_query.strip():
-        return None, None
-
-    off = _DATA.get("off")
-    dfd = _DATA.get("def")
-    ol  = _DATA.get("ol")
-    if off is None or dfd is None or ol is None:
-        return None, None
-
-    off_names = off["player_name"].fillna("").str.lower().tolist()
-    def_names = dfd["player"].fillna("").str.lower().tolist()
-    ol_names  = ol["player_name"].fillna("").str.lower().tolist()
-    q = name_query.lower().strip()
-
-    exact_off = off[off["player_name"].fillna("").str.lower() == q]
-    if not exact_off.empty:
-        return exact_off.iloc[0], "offense"
-    exact_def = dfd[dfd["player"].fillna("").str.lower() == q]
-    if not exact_def.empty:
-        return exact_def.iloc[0], "defense"
-    exact_ol = ol[ol["player_name"].fillna("").str.lower() == q]
-    if not exact_ol.empty:
-        return exact_ol.iloc[0], "ol"
-
-    all_names = off_names + def_names + ol_names
-    sources   = (
-        ["offense"] * len(off_names)
-        + ["defense"] * len(def_names)
-        + ["ol"] * len(ol_names)
-    )
-
-    match = process.extractOne(
-        q,
-        all_names,
-        scorer=fuzz.token_sort_ratio,
-        score_cutoff=85,
-    )
-    if not match:
-        return None, None
-
-    matched_name, score, idx = match
-    source = sources[idx]
-
-    if source == "offense":
-        rows = off[off["player_name"].str.lower() == matched_name]
-    elif source == "defense":
-        rows = dfd[dfd["player"].str.lower() == matched_name]
-    else:
-        rows = ol[ol["player_name"].str.lower() == matched_name]
-
-    if rows.empty:
-        return None, None
-    return rows.iloc[0], source
-
-
-def find_player_model_exact(query: str):
-    """Exact lookup across 2024 model tables by stable key, gsis id, or player name."""
-    if not query or not query.strip():
-        return None, None
-    q = query.strip()
-    q_gsis = _gsis_from_player_key(q) or q
-    variants = _query_variants(q)
-
-    off = _DATA.get("off")
-    if off is not None and not off.empty:
-        if "player_id" in off.columns:
-            rows = off[off["player_id"].astype(str) == str(q_gsis)]
-            if not rows.empty:
-                return rows.iloc[0], "offense"
-        rows = off[off["player_name"].fillna("").astype(str).str.lower().isin(variants)]
-        if not rows.empty:
-            return rows.iloc[0], "offense"
-
-    dfd = _DATA.get("def")
-    if dfd is not None and not dfd.empty:
-        if "gsis_id" in dfd.columns:
-            rows = dfd[dfd["gsis_id"].astype(str) == str(q_gsis)]
-            if not rows.empty:
-                return rows.iloc[0], "defense"
-        rows = dfd[dfd["player"].fillna("").astype(str).str.lower().isin(variants)]
-        if not rows.empty:
-            return rows.iloc[0], "defense"
-
-    ol = _DATA.get("ol")
-    if ol is not None and not ol.empty:
-        if "gsis_id" in ol.columns:
-            rows = ol[ol["gsis_id"].astype(str) == str(q_gsis)]
-            if not rows.empty:
-                return rows.iloc[0], "ol"
-        rows = ol[ol["player_name"].fillna("").astype(str).str.lower().isin(variants)]
-        if not rows.empty:
-            return rows.iloc[0], "ol"
-
-    return None, None
 
 
 def resolve_team(team_input: str) -> Optional[str]:
-    """Resolve any team name/abbr/nickname to a canonical abbreviation."""
     if not team_input or not team_input.strip():
         return None
-    gaps = _DATA.get("gaps")
-    if gaps is None:
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty or "preview_team" not in preview.columns:
         return None
-    t = team_input.strip().upper()
-    valid = set(gaps["team_abbr"].str.upper())
+    t = canonical_team_code(team_input)
+    valid = set(preview["preview_team"].dropna().map(canonical_team_code))
     if t in valid:
         return t
     alias = TEAM_ALIASES.get(team_input.lower().strip())
@@ -1195,68 +966,6 @@ def resolve_team(team_input: str) -> Optional[str]:
         return alias.upper()
     match = process.extractOne(t, list(valid), scorer=fuzz.ratio, score_cutoff=60)
     return match[0] if match else None
-
-
-def _resolve_preview_team(team_input: str) -> Optional[str]:
-    preview = _DATA.get("players_preview_2026")
-    if preview is None or preview.empty or "preview_team" not in preview.columns:
-        return resolve_team(team_input)
-    t = team_input.strip().upper()
-    valid = set(preview["preview_team"].dropna().astype(str).str.upper())
-    if t in valid:
-        return t
-    alias = TEAM_ALIASES.get(team_input.lower().strip())
-    if alias and alias.upper() in valid:
-        return alias.upper()
-    match = process.extractOne(t, list(valid), scorer=fuzz.ratio, score_cutoff=60)
-    return match[0] if match else resolve_team(team_input)
-
-
-# ── PFF advanced data builders ────────────────────────────────────────────────
-def _build_pff_advanced(gsis_id, pos: str, source: str) -> dict:
-    """Build position-specific PFF advanced metrics dict."""
-    result = {}
-
-    if source == "offense" and pos == "QB":
-        r = _lookup_advanced("pressure", gsis_id)
-        if r is not None:
-            result["pressure_grades_pass"] = nan_to_none(r.get("pressure_grades_pass"))
-            result["no_pressure_grades_pass"] = nan_to_none(r.get("no_pressure_grades_pass"))
-            result["blitz_grades_pass"] = nan_to_none(r.get("blitz_grades_pass"))
-            result["pressure_completion_pct"] = nan_to_none(r.get("pressure_completion_percent"))
-            result["no_pressure_completion_pct"] = nan_to_none(r.get("no_pressure_completion_percent"))
-            result["pressure_btt_rate"] = nan_to_none(r.get("pressure_btt_rate"))
-            result["pressure_twp_rate"] = nan_to_none(r.get("pressure_twp_rate"))
-            result["pressure_dropbacks"] = nan_to_none(r.get("pressure_dropbacks"))
-            result["no_pressure_dropbacks"] = nan_to_none(r.get("no_pressure_dropbacks"))
-
-    elif source == "offense" and pos in {"WR", "TE", "RB"}:
-        r = _lookup_advanced("recv_adv", gsis_id)
-        if r is not None:
-            result["yprr"] = nan_to_none(r.get("yprr"))
-            result["grades_pass_route"] = nan_to_none(r.get("grades_pass_route"))
-            result["yards_after_catch_per_reception"] = nan_to_none(r.get("yards_after_catch_per_reception"))
-            result["contested_catch_rate"] = nan_to_none(r.get("contested_catch_rate"))
-            result["targeted_qb_rating"] = nan_to_none(r.get("targeted_qb_rating"))
-            result["targets"] = nan_to_none(r.get("targets"))
-            result["routes"] = nan_to_none(r.get("routes"))
-            result["avg_depth_of_target"] = nan_to_none(r.get("avg_depth_of_target"))
-            result["drop_rate"] = nan_to_none(r.get("drop_rate"))
-
-    elif source == "defense" and pos in {"DL", "LB", "DB"}:
-        r = _lookup_advanced("prush", gsis_id)
-        if r is not None:
-            result["pass_rush_win_rate"] = nan_to_none(r.get("pass_rush_win_rate"))
-            result["true_pass_set_win_rate"] = nan_to_none(r.get("true_pass_set_pass_rush_win_rate"))
-            result["prp"] = nan_to_none(r.get("prp"))
-            result["sacks"] = nan_to_none(r.get("sacks"))
-            result["total_pressures"] = nan_to_none(r.get("total_pressures"))
-            result["hurries"] = nan_to_none(r.get("hurries"))
-            result["hits"] = nan_to_none(r.get("hits"))
-            result["snap_counts_pass_rush"] = nan_to_none(r.get("snap_counts_pass_rush"))
-            result["grades_pass_rush_defense"] = nan_to_none(r.get("grades_pass_rush_defense"))
-
-    return result
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -1476,573 +1185,174 @@ def player_profile_seasons(player_key: str):
     return {"player": _player_identity(row), "count": len(seasons), "seasons": seasons}
 
 
+def _latest_row(df_key: str, gsis_id: str | None):
+    """Most recent row for a player in a per-player or per-season feature file."""
+    df = _DATA.get(df_key)
+    if df is None or df.empty or not gsis_id:
+        return None
+    rows = df[df["gsis_id"].astype(str) == str(gsis_id)]
+    if rows.empty:
+        return None
+    if "season" in rows.columns:
+        rows = rows.sort_values("season")
+    return rows.iloc[-1]
+
+
+def _feature(df_key: str, gsis_id: str | None, cols: list[str]) -> dict:
+    row = _latest_row(df_key, gsis_id)
+    if row is None:
+        return {}
+    out = row_to_dict(row, cols)
+    if all(out.get(c) is None for c in cols if c not in {"season", "draft_year", "recruit_year"}):
+        return {}
+    return out
+
+
+# Next Gen Stats: volume column, then {field shown: source column}
+NGS_FIELDS = {
+    "passing": ("ngs_pass_attempts", {
+        "ngs_cpae": "ngs_pass_completion_percentage_above_expectation",
+        "ngs_aggressiveness": "ngs_pass_aggressiveness",
+        "ngs_avg_air_yards": "ngs_pass_avg_intended_air_yards",
+    }),
+    "receiving": ("ngs_recv_targets", {
+        "ngs_avg_separation": "ngs_recv_avg_separation",
+        "ngs_yac_above_exp": "ngs_recv_avg_yac_above_expectation",
+    }),
+    "rushing": ("ngs_rush_rush_attempts", {
+        "ngs_ryoe_per_att": "ngs_rush_rush_yards_over_expected_per_att",
+        "ngs_efficiency": "ngs_rush_efficiency",
+    }),
+}
+
+
+def _ngs_tracking(gsis_id: str | None) -> dict:
+    """Latest season of Next Gen Stats, using whichever role the player had the most volume in."""
+    df = _DATA.get("ngs")
+    if df is None or df.empty or not gsis_id:
+        return {}
+    rows = df[df["player_gsis_id"].astype(str) == str(gsis_id)]
+    if rows.empty:
+        return {}
+    season = rows["season"].max()
+    best = None
+    for _, row in rows[rows["season"] == season].iterrows():
+        for source, (volume_col, fields) in NGS_FIELDS.items():
+            volume = row.get(volume_col)
+            if pd.notna(volume) and (best is None or volume > best[0]):
+                best = (volume, source, {k: nan_to_none(row.get(c)) for k, c in fields.items()})
+    if best is None:
+        return {}
+    return {"source": best[1], "season": nan_to_none(season), **best[2]}
+
+
+def _player_features(gsis_id: str | None) -> dict:
+    """Open-data feature blocks shown on the player report. Empty when a player has no rows."""
+    return {
+        "ngs_tracking": _ngs_tracking(gsis_id),
+        "recruiting": _feature("rec", gsis_id, [
+            "recruiting_stars", "recruiting_rating", "recruiting_ranking", "recruit_year",
+        ]),
+        "college": _feature("college", gsis_id, [
+            "preDraftGrade", "college_ppa_avg", "college_ppa_best", "draft_year",
+        ]),
+    }
+
+
 def _indexed_player_report(indexed: pd.Series) -> dict:
-    seasons = _player_seasons(indexed["player_key"])
-    gsis_id = _gsis_from_player_key(indexed.get("player_key"))
-    preview_details = _preview_details_for_player(indexed.get("player_key"), indexed.get("player_name"))
-    years_exp = None
+    key = indexed.get("player_key")
+    name = indexed.get("player_name")
+    gsis_id = _gsis_from_player_key(key)
+    preview_details = _preview_details_for_player(key, name)
     first_season = nan_to_none(indexed.get("first_season"))
     last_season = nan_to_none(indexed.get("last_season"))
+    years_exp = None
     if first_season is not None and last_season is not None:
         years_exp = int(last_season) - int(first_season) + 1
     return {
-        "player_key":   nan_to_none(indexed.get("player_key")),
-        "player_name":  nan_to_none(indexed.get("player_name")),
-        "team":         nan_to_none(indexed.get("latest_team")),
-        "position":     nan_to_none(indexed.get("position")) or (preview_details or {}).get("position"),
-        "source":       "player_index",
-        "season":       last_season,
-        "internal_grade": _internal_grade(
-            player_key=indexed.get("player_key"),
-            player_name=indexed.get("player_name"),
-        ),
-        "availability_risk": _availability_risk(
-            player_key=indexed.get("player_key"),
-            player_name=indexed.get("player_name"),
-        ),
-        "contract_value": {
-            "cap_hit_m":       None,
-            "predicted_cap_m": None,
-            "surplus_m":       None,
-            "confidence_tier": "Historical / index only",
-            "snap_cred":       None,
-            "total_snaps":     None,
-            "years_exp":       years_exp,
-        },
-        "performance":         {},
-        "pff_advanced":        {},
-        "ngs_tracking":        {},
-        "ol_blocking":         {},
-        "scheme_fit":          {},
-        "recruiting":          {},
-        "college":             {},
-        "injury_risk":         {},
-        "contract_structure":  {},
-        "current_contract":     _current_contract(gsis_id, indexed.get("player_name")),
-        "rookie_projection":   None,
-        "data_coverage":       _data_coverage(indexed),
-        "seasons":             seasons,
-        "career_stats":         _career_stats(gsis_id),
-        "return_stats":         _return_stats(gsis_id, indexed.get("player_name")),
-        "college_stats":        _college_stats(indexed.get("player_name"), indexed.get("college")),
-        "preview_details":      preview_details,
+        "player_key": nan_to_none(key),
+        "player_name": nan_to_none(name),
+        "team": nan_to_none(indexed.get("latest_team")),
+        "position": nan_to_none(indexed.get("position")) or (preview_details or {}).get("position"),
+        "source": "player_index",
+        "season": last_season,
+        "years_exp": years_exp,
+        "availability_risk": _availability_risk(player_key=key),
+        **_player_features(gsis_id),
+        "current_contract": _current_contract(gsis_id, name),
+        "data_coverage": _data_coverage(indexed),
+        "seasons": _player_seasons(key),
+        "career_stats": _career_stats(gsis_id),
+        "return_stats": _return_stats(gsis_id, name),
+        "college_stats": _college_stats(name, indexed.get("college")),
+        "preview_details": preview_details,
+    }
+
+
+def _prospect_report(row) -> dict:
+    return {
+        "player_key": _prospect_key(row),
+        "player_name": nan_to_none(row.get("player_name")),
+        "team": canonical_team_code(row.get("team")),
+        "position": nan_to_none(row.get("position")),
+        "source": "draft_prospect",
+        "season": 2026,
+        "data_coverage": {},
+        "seasons": [],
+        "prospect_details": _prospect_details(row),
+        "college_stats": _college_stats(row.get("player_name"), row.get("college")),
+    }
+
+
+def _preview_report(row) -> dict:
+    return {
+        "player_key": nan_to_none(row.get("player_key")),
+        "player_name": nan_to_none(row.get("player_name")),
+        "team": nan_to_none(row.get("preview_team") or row.get("team")),
+        "position": nan_to_none(row.get("position")),
+        "source": "preview_2026",
+        "season": 2026,
+        "data_coverage": {},
+        "seasons": [],
+        "preview_details": _preview_details(row),
+        "college_stats": _college_stats(row.get("player_name"), row.get("college")),
     }
 
 
 @app.get("/player/{name}")
 def player_report(name: str):
     """
-    Full player intelligence report. Fuzzy name match — partial names work.
-    Covers offense, defense, and OL. Returns all available model outputs.
+    Full player report. Exact key and name matches win; fuzzy matching is only a fallback.
     """
     if not name or not name.strip():
         raise HTTPException(status_code=400, detail="Player name cannot be empty")
 
-    row, source = find_player_model_exact(name)
-    if row is None:
-        indexed_exact = find_player_index_exact(name)
-        if indexed_exact is not None:
-            return _indexed_player_report(indexed_exact)
-        prospect_exact = find_draft_prospect_exact(name)
-        if prospect_exact is not None:
-            prospect_key = _prospect_key(prospect_exact)
-            if name.strip() != prospect_key:
-                return player_report(prospect_key)
-        preview_exact = find_preview_player_exact(name)
-        if preview_exact is not None:
-            preview_key = str(preview_exact.get("player_key"))
-            if name.strip() != preview_key:
-                return player_report(preview_key)
-        row, source = find_player(name)
-    if row is None:
-        prospect = find_draft_prospect_exact(name)
-        if prospect is not None:
-            return {
-                "player_key": _prospect_key(prospect),
-                "player_name": nan_to_none(prospect.get("player_name")),
-                "team": nan_to_none(prospect.get("team")),
-                "position": nan_to_none(prospect.get("position")),
-                "source": "draft_prospect",
-                "season": 2026,
-                "internal_grade": None,
-                "availability_risk": None,
-                "contract_value": {
-                    "cap_hit_m": None,
-                    "predicted_cap_m": None,
-                    "surplus_m": None,
-                    "confidence_tier": "Draft prospect",
-                    "snap_cred": None,
-                    "total_snaps": None,
-                    "years_exp": None,
-                },
-                "performance": {},
-                "pff_advanced": {},
-                "ngs_tracking": {},
-                "ol_blocking": {},
-                "scheme_fit": {},
-                "recruiting": {},
-                "college": {"college": nan_to_none(prospect.get("college"))} if prospect.get("college") else {},
-                "injury_risk": {},
-                "contract_structure": {},
-                "rookie_projection": None,
-                "data_coverage": {},
-                "seasons": [],
-                "prospect_details": _prospect_details(prospect),
-                "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
-            }
-
-        preview_exact = find_preview_player_exact(name)
-        if preview_exact is not None:
-            return {
-                "player_key": nan_to_none(preview_exact.get("player_key")),
-                "player_name": nan_to_none(preview_exact.get("player_name")),
-                "team": nan_to_none(preview_exact.get("preview_team") or preview_exact.get("team")),
-                "position": nan_to_none(preview_exact.get("position")),
-                "source": "preview_2026",
-                "season": 2026,
-                "internal_grade": None,
-                "availability_risk": None,
-                "contract_value": {
-                    "cap_hit_m": None,
-                    "predicted_cap_m": None,
-                    "surplus_m": None,
-                    "confidence_tier": "Preview only",
-                    "snap_cred": None,
-                    "total_snaps": None,
-                    "years_exp": None,
-                },
-                "performance": {},
-                "pff_advanced": {},
-                "ngs_tracking": {},
-                "ol_blocking": {},
-                "scheme_fit": {},
-                "recruiting": {},
-                "college": {"college": nan_to_none(preview_exact.get("college"))} if preview_exact.get("college") else {},
-                "injury_risk": {},
-                "contract_structure": {},
-                "rookie_projection": None,
-                "data_coverage": {},
-                "seasons": [],
-                "preview_details": _preview_details(preview_exact),
-                "college_stats": _college_stats(preview_exact.get("player_name"), preview_exact.get("college")),
-            }
-
-        indexed = find_player_index(name)
-        if indexed is None:
-            preview = find_preview_player(name)
-            if preview is None:
-                prospect = find_draft_prospect(name)
-                if prospect is None:
-                    raise HTTPException(
-                        status_code=404,
-                        detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
-                    )
-                return {
-                    "player_key": _prospect_key(prospect),
-                    "player_name": nan_to_none(prospect.get("player_name")),
-                    "team": nan_to_none(prospect.get("team")),
-                    "position": nan_to_none(prospect.get("position")),
-                    "source": "draft_prospect",
-                    "season": 2026,
-                    "internal_grade": None,
-                    "availability_risk": None,
-                    "contract_value": {
-                        "cap_hit_m": None,
-                        "predicted_cap_m": None,
-                        "surplus_m": None,
-                        "confidence_tier": "Draft prospect",
-                        "snap_cred": None,
-                        "total_snaps": None,
-                        "years_exp": None,
-                    },
-                    "performance": {},
-                    "pff_advanced": {},
-                    "ngs_tracking": {},
-                    "ol_blocking": {},
-                    "scheme_fit": {},
-                    "recruiting": {},
-                    "college": {"college": nan_to_none(prospect.get("college"))} if prospect.get("college") else {},
-                    "injury_risk": {},
-                    "contract_structure": {},
-                    "rookie_projection": None,
-                    "data_coverage": {},
-                    "seasons": [],
-                    "prospect_details": _prospect_details(prospect),
-                    "college_stats": _college_stats(prospect.get("player_name"), prospect.get("college")),
-                }
-            return {
-                "player_key": nan_to_none(preview.get("player_key")),
-                "player_name": nan_to_none(preview.get("player_name")),
-                "team": nan_to_none(preview.get("preview_team") or preview.get("team")),
-                "position": nan_to_none(preview.get("position")),
-                "source": "preview_2026",
-                "season": 2026,
-                "internal_grade": None,
-                "availability_risk": None,
-                "contract_value": {
-                    "cap_hit_m": None,
-                    "predicted_cap_m": None,
-                    "surplus_m": None,
-                    "confidence_tier": "Preview only",
-                    "snap_cred": None,
-                    "total_snaps": None,
-                    "years_exp": None,
-                },
-                "performance": {},
-                "pff_advanced": {},
-                "ngs_tracking": {},
-                "ol_blocking": {},
-                "scheme_fit": {},
-                "recruiting": {},
-                "college": {"college": nan_to_none(preview.get("college"))} if preview.get("college") else {},
-                "injury_risk": {},
-                "contract_structure": {},
-                "rookie_projection": None,
-                "data_coverage": {},
-                "seasons": [],
-                "preview_details": _preview_details(preview),
-                "college_stats": _college_stats(preview.get("player_name"), preview.get("college")),
-            }
-        return _indexed_player_report(indexed)
-
-    # Core fields by source
-    if source == "offense":
-        gsis_id      = row["player_id"]
-        player_name  = row["player_name"]
-        pos          = row["pos_model"]
-        grade        = nan_to_none(row.get("pff_off_grades_offense"))
-        surplus      = nan_to_none(row["surplus_m"])
-        cap_hit      = nan_to_none(row["cap_hit_m"])
-        predicted    = nan_to_none(row["predicted_cap_m"])
-        cred_tier    = row["cred_tier"]
-        years_exp    = nan_to_none(row.get("years_exp"))
-        snap_cred    = nan_to_none(row.get("snap_cred"))
-        total_snaps  = nan_to_none(row.get("total_snaps"))
-        aging = {
-            "projected_grade":       nan_to_none(row.get("projected_grade")),
-            "years_from_peak":       nan_to_none(row.get("years_from_peak")),
-            "is_decline_phase":      nan_to_none(row.get("is_decline_phase")),
-            "expected_delta_next_yr": nan_to_none(row.get("expected_delta_next_yr")),
-        }
-    elif source == "ol":
-        gsis_id      = row["gsis_id"]
-        player_name  = row["player_name"]
-        pos          = row["position"]
-        grade        = nan_to_none(row.get("grades_pass_block"))
-        surplus      = nan_to_none(row["surplus_m"])
-        cap_hit      = nan_to_none(row["cap_hit_m"])
-        predicted    = nan_to_none(row["predicted_cap_m"])
-        cred_tier    = row["cred_tier"]
-        years_exp    = None
-        snap_cred    = nan_to_none(row.get("snap_cred"))
-        total_snaps  = nan_to_none(row.get("total_snaps"))
-        aging = {}
-    else:  # defense
-        gsis_id      = row["gsis_id"]
-        player_name  = row["player"]
-        pos          = row["pos_model"]
-        grade        = nan_to_none(row.get("perf_grade"))
-        surplus      = nan_to_none(row["surplus_m"])
-        cap_hit      = nan_to_none(row["cap_hit_m"])
-        predicted    = nan_to_none(row["predicted_cap_m"])
-        cred_tier    = row["cred_tier"]
-        years_exp    = nan_to_none(row.get("years_exp"))
-        snap_cred    = nan_to_none(row.get("snap_cred"))
-        total_snaps  = None
-        aging = {"age": nan_to_none(row.get("age"))}
-
-    team = nan_to_none(row.get("current_team"))
-
-    # Scheme fit
-    scheme_fit = {}
-    if source == "offense":
-        sf_df  = _DATA.get("off_sf")
-        sf_row = sf_df[sf_df["player_id"] == gsis_id] if sf_df is not None else pd.DataFrame()
-    elif source == "ol":
-        sf_row = pd.DataFrame()
-        sf_df  = None
-    else:
-        sf_df  = _DATA.get("def_sf")
-        sf_id  = "gsis_id" if (sf_df is not None and "gsis_id" in sf_df.columns) else "player"
-        sf_row = sf_df[sf_df[sf_id] == gsis_id] if sf_df is not None else pd.DataFrame()
-
-    if sf_df is not None and not sf_row.empty:
-        for c in [col for col in sf_df.columns if col.startswith("fit_")]:
-            scheme_name = c.replace("fit_", "").replace("_", " ")
-            scheme_fit[scheme_name] = nan_to_none(sf_row.iloc[0][c])
-
-    # Recruiting
-    rec_df  = _DATA.get("rec", pd.DataFrame())
-    rec_row = rec_df[rec_df["gsis_id"] == gsis_id] if not rec_df.empty else pd.DataFrame()
-    recruiting = row_to_dict(
-        rec_row.iloc[0],
-        ["recruiting_stars", "recruiting_rating", "recruiting_ranking", "recruit_year"],
-    ) if not rec_row.empty else {}
-
-    # College
-    col_df  = _DATA.get("college", pd.DataFrame())
-    col_row = col_df[col_df["gsis_id"] == gsis_id] if not col_df.empty else pd.DataFrame()
-    college = row_to_dict(
-        col_row.iloc[0],
-        ["preDraftGrade", "college_ppa_avg", "college_ppa_best", "draft_year"],
-    ) if not col_row.empty else {}
-
-    # Injury
-    inj_df  = _DATA.get("inj", pd.DataFrame())
-    inj_row = inj_df[inj_df["gsis_id"] == gsis_id] if not inj_df.empty else pd.DataFrame()
-    if not inj_row.empty:
-        injury = row_to_dict(
-            inj_row.iloc[-1], ["games_missed_avg", "inj_report_rate_prior"]
-        )
-    elif source == "defense":
-        injury = {"games_missed_avg": nan_to_none(row.get("games_missed_avg"))}
-    else:
-        injury = {}
-
-    # Contract structure
-    cont_df  = _DATA.get("contract", pd.DataFrame())
-    cont_row = (
-        cont_df[(cont_df["gsis_id"] == gsis_id) & (cont_df["season"] == 2024)]
-        if not cont_df.empty else pd.DataFrame()
+    lookups = [
+        (find_player_index_exact, _indexed_player_report),
+        (find_draft_prospect_exact, _prospect_report),
+        (find_preview_player_exact, _preview_report),
+        (find_player_index, _indexed_player_report),
+        (find_preview_player, _preview_report),
+        (find_draft_prospect, _prospect_report),
+    ]
+    for find, build in lookups:
+        row = find(name)
+        if row is not None:
+            return build(row)
+    raise HTTPException(
+        status_code=404,
+        detail=f"Player not found: '{name}'. Try a partial name or check spelling.",
     )
-    if source == "defense":
-        contract = {"guaranteed_pct": nan_to_none(row.get("guaranteed_pct"))}
-    elif not cont_row.empty:
-        contract = {"guaranteed_pct": nan_to_none(cont_row.iloc[0].get("guaranteed_pct"))}
-    else:
-        contract = {}
-
-    # NGS tracking
-    ngs_df  = _DATA.get("ngs", pd.DataFrame())
-    ngs_row = (
-        ngs_df[(ngs_df["gsis_id"] == gsis_id) & (ngs_df["season"] == 2024)]
-        if not ngs_df.empty else pd.DataFrame()
-    )
-    ngs_data = {}
-    if not ngs_row.empty:
-        r   = ngs_row.iloc[0]
-        src = safe_get(r, "ngs_source", "")
-        if src == "passing":
-            ngs_data = {
-                "source":                  "passing",
-                "attempts":                nan_to_none(r.get("ngs_attempts")),
-                "cpae":                    nan_to_none(r.get("ngs_cpae")),
-                "aggressiveness":          nan_to_none(r.get("ngs_aggressiveness")),
-                "avg_intended_air_yards":  nan_to_none(r.get("ngs_avg_air_yards")),
-            }
-        elif src == "receiving":
-            ngs_data = {
-                "source":               "receiving",
-                "targets":              nan_to_none(r.get("ngs_targets")),
-                "avg_separation":       nan_to_none(r.get("ngs_avg_separation")),
-                "yac_above_expectation": nan_to_none(r.get("ngs_yac_above_exp")),
-                "catch_pct":            nan_to_none(r.get("ngs_catch_pct")),
-            }
-        elif src == "rushing":
-            ngs_data = {
-                "source":        "rushing",
-                "rush_attempts": nan_to_none(r.get("ngs_rush_attempts")),
-                "ryoe_per_att":  nan_to_none(r.get("ngs_ryoe_per_att")),
-                "efficiency":    nan_to_none(r.get("ngs_efficiency")),
-            }
-
-    # OL blocking detail
-    ol_blocking = {}
-    if source == "ol":
-        ol_blocking = row_to_dict(row, [
-            "grades_pass_block", "grades_run_block", "pbe",
-            "pressures_allowed", "sacks_allowed", "total_snaps",
-        ])
-
-    # PFF advanced (position-specific)
-    pff_advanced = _build_pff_advanced(gsis_id, pos, source)
-    indexed_player = find_player_index(f"gsis:{gsis_id}")
-    if indexed_player is None:
-        indexed_player = find_player_index(player_name)
-
-    # Rookie projection
-    rk_df   = _DATA.get("rookie", pd.DataFrame())
-    rk_row  = rk_df[rk_df["gsis_id"] == gsis_id] if not rk_df.empty else pd.DataFrame()
-    rookie_projection = None
-    if not rk_row.empty:
-        rk = rk_row.iloc[0]
-        proj_grade = nan_to_none(rk.get("projected_yr1_3_grade"))
-        pct = None
-        if proj_grade is not None and not rk_df.empty:
-            pos_proj = rk_df[rk_df["pos_model"] == pos]["projected_yr1_3_grade"].dropna()
-            if not pos_proj.empty:
-                pct = round(float((pos_proj < proj_grade).mean() * 100), 1)
-        rookie_projection = {
-            "projected_yr1_3_grade": proj_grade,
-            "draft_round":           nan_to_none(rk.get("draft_round")),
-            "draft_pick":            nan_to_none(rk.get("draft_pick")),
-            "position_percentile":   pct,
-        }
-
-    return {
-        "player_key":  nan_to_none(indexed_player.get("player_key")) if indexed_player is not None else None,
-        "player_name": player_name,
-        "team":        team,
-        "position":    pos,
-        "source":      source,
-        "season":      2024,
-        "internal_grade": _internal_grade(
-            player_key=indexed_player.get("player_key") if indexed_player is not None else None,
-            player_name=player_name,
-        ),
-        "availability_risk": _availability_risk(
-            player_key=indexed_player.get("player_key") if indexed_player is not None else None,
-            player_name=player_name,
-        ),
-        "contract_value": {
-            "cap_hit_m":      cap_hit,
-            "predicted_cap_m": predicted,
-            "surplus_m":      surplus,
-            "confidence_tier": cred_tier,
-            "snap_cred":      snap_cred,
-            "total_snaps":    total_snaps,
-            "years_exp":      years_exp,
-            "model_season":   2024,
-            "note":           "Model value is based on the 2024 surplus model; current contract terms are shown separately when loaded.",
-        },
-        "performance": {
-            "pff_grade": grade,
-            **aging,
-        },
-        "pff_advanced":      pff_advanced,
-        "ngs_tracking":      ngs_data,
-        "ol_blocking":       ol_blocking,
-        "scheme_fit":        scheme_fit,
-        "recruiting":        recruiting,
-        "college":           college,
-        "injury_risk":       injury,
-        "contract_structure": contract,
-        "current_contract":   _current_contract(gsis_id, player_name),
-        "seasons":            _player_seasons(indexed_player.get("player_key")) if indexed_player is not None else [],
-        "career_stats":       _career_stats(gsis_id),
-        "return_stats":       _return_stats(gsis_id, player_name),
-        "college_stats":      _college_stats(
-            player_name,
-            indexed_player.get("college") if indexed_player is not None else None,
-        ),
-        "rookie_projection": rookie_projection,
-        "preview_details": _preview_details_for_player(
-            indexed_player.get("player_key") if indexed_player is not None else None,
-            player_name,
-        ),
-    }
 
 
 @app.get("/team/{team_abbr}")
-def team_audit(team_abbr: str, season: int = Query(2026, description="2026 preview or 2024 model")):
+def team_detail(team_abbr: str):
     """
-    Team roster audit vs championship template.
+    2026 roster preview and schedule context for one team.
     Accepts abbreviation, city name, or nickname (fuzzy matched).
     """
     if not team_abbr or not team_abbr.strip():
         raise HTTPException(status_code=400, detail="Team name cannot be empty")
-
-    if int(season) == 2026:
-        team = _resolve_preview_team(team_abbr)
-        if not team:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Team not found: '{team_abbr}'. Try abbreviation (PHI, KC) or city/nickname.",
-            )
-        preview = _DATA.get("players_preview_2026")
-        if preview is None or preview.empty:
-            raise HTTPException(status_code=503, detail="2026 preview data not loaded")
-        all_preview = preview.copy()
-        all_preview["_preview_team_canon"] = all_preview["preview_team"].map(canonical_team_code)
-        df = all_preview[all_preview["_preview_team_canon"] == team].copy()
-        evidence = (
-            df["has_depth_chart_2026"].fillna(False)
-            | df["is_current_rookie"].fillna(False)
-            | df["has_roster_movement_2026"].fillna(False)
-        )
-        df = df[evidence].copy()
-        if df.empty:
-            raise HTTPException(status_code=404, detail=f"No 2026 preview data for team: {team}")
-
-        df["is_preview_only_bool"] = ~df["is_in_players_master"].fillna(False)
-        df["is_rookie_bool"] = df["is_current_rookie"].fillna(False)
-        df["needs_validation_bool"] = df["needs_validation"].fillna(False)
-        df["high_conf_bool"] = df["preview_confidence"].fillna("") == "high"
-        df["medium_conf_bool"] = df["preview_confidence"].fillna("") == "medium"
-        score = round(
-            float(df["high_conf_bool"].sum() + df["medium_conf_bool"].sum() * 0.35 + df["is_rookie_bool"].sum() * 0.25 - df["needs_validation_bool"].sum() * 0.15),
-            1,
-        )
-        model = _DATA.get("team_strength_2026")
-        schedule_context = _DATA.get("team_schedule_context_2026")
-        model_row = pd.DataFrame()
-        if model is not None and not model.empty:
-            model_row = model[model["team"].astype(str).str.upper() == team]
-        schedule_row = pd.DataFrame()
-        if schedule_context is not None and not schedule_context.empty:
-            schedule_row = schedule_context[schedule_context["team"].astype(str).str.upper() == team]
-
-        def preview_player_rows(frame, limit=40):
-            out = []
-            cols = [
-                "player_key", "player_name", "position", "preview_team", "latest_local_team",
-                "preview_status", "preview_confidence", "preview_roster_status", "is_current_rookie",
-                "has_depth_chart_2026", "has_roster_movement_2026", "needs_validation",
-                "identity_override_applied_2026", "identity_override_reason_2026",
-                "draft_year", "draft_round", "draft_pick", "college",
-            ]
-            for _, r in frame.head(limit).iterrows():
-                out.append({c: nan_to_none(r.get(c)) for c in cols if c in frame.columns})
-            return out
-
-        confidence_order = {"high": 0, "medium": 1, "low": 2}
-        df["_confidence_sort"] = df["preview_confidence"].map(confidence_order).fillna(3)
-        sorted_df = df.sort_values(
-            ["_confidence_sort", "position", "player_name"],
-            ascending=[True, True, True],
-            na_position="last",
-        )
-        rookies = df[df["is_current_rookie"].fillna(False)].sort_values(
-            ["draft_round", "draft_pick", "player_name"],
-            na_position="last",
-        )
-        validation = df[df["needs_validation"].fillna(False)].sort_values(["position", "player_name"])
-        return {
-            "team": team,
-            "season": 2026,
-            "source": "team_strength_2026_v1" if not model_row.empty else "players_preview_2026",
-            "warning": "2026 preview roster/depth/rookie context. Team strength v1 is a model score, not a win-total or Super Bowl probability.",
-            "preview_strength_score": score,
-            "team_strength_2026_v1": nan_to_none(model_row.iloc[0].get("team_strength_2026_v1")) if not model_row.empty else None,
-            "league_rank": nan_to_none(model_row.iloc[0].get("rank")) if not model_row.empty else None,
-            "league_total": int(len(model)) if model is not None and not model.empty else None,
-            "model_components": row_to_dict(model_row.iloc[0], [
-                "raw_strength_2026_v1", "qb_score", "skill_score", "ol_score",
-                "dl_score", "lb_score", "db_score", "st_score",
-                "top30_depth_score", "confidence_penalty", "validation_rate",
-            ]) if not model_row.empty else {},
-            "schedule_context": row_to_dict(schedule_row.iloc[0], [
-                "schedule_context_rank_2026", "schedule_context_2026_v1",
-                "projected_market_wins_2026", "moneyline_games_2026",
-                "missing_moneyline_games_2026", "avg_implied_win_prob_2026",
-                "avg_spread_team_2026", "home_games_2026", "away_games_2026",
-                "neutral_games_2026", "division_games_2026", "avg_rest_days_2026",
-                "min_rest_days_2026", "net_rest_days_2026", "short_rest_games_2026",
-                "extended_rest_games_2026", "rest_advantage_games_2026",
-                "rest_disadvantage_games_2026", "road_travel_miles_approx_2026",
-            ]) if not schedule_row.empty else {},
-            "counts": {
-                "players": int(len(df)),
-                "high_confidence": int(df["high_conf_bool"].sum()),
-                "medium_confidence": int(df["medium_conf_bool"].sum()),
-                "preview_only": int(df["is_preview_only_bool"].sum()),
-                "rookies": int(df["is_rookie_bool"].sum()),
-                "needs_validation": int(df["needs_validation_bool"].sum()),
-            },
-            "roster_preview": preview_player_rows(sorted_df, 80),
-            "rookies": preview_player_rows(rookies, 30),
-            "needs_validation": preview_player_rows(validation, 30),
-        }
 
     team = resolve_team(team_abbr)
     if not team:
@@ -2050,253 +1360,87 @@ def team_audit(team_abbr: str, season: int = Query(2026, description="2026 previ
             status_code=404,
             detail=f"Team not found: '{team_abbr}'. Try abbreviation (PHI, KC) or city/nickname.",
         )
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty:
+        raise HTTPException(status_code=503, detail="2026 preview data not loaded")
+    all_preview = preview.copy()
+    all_preview["_preview_team_canon"] = all_preview["preview_team"].map(canonical_team_code)
+    df = all_preview[all_preview["_preview_team_canon"] == team].copy()
+    evidence = (
+        df["has_depth_chart_2026"].fillna(False)
+        | df["is_current_rookie"].fillna(False)
+        | df["has_roster_movement_2026"].fillna(False)
+    )
+    df = df[evidence].copy()
+    if df.empty:
+        raise HTTPException(status_code=404, detail=f"No 2026 preview data for team: {team}")
 
-    gaps_df = _DATA.get("gaps")
-    if gaps_df is None:
-        raise HTTPException(status_code=503, detail="Team gap data not loaded")
+    df["is_preview_only_bool"] = ~df["is_in_players_master"].fillna(False)
+    df["is_rookie_bool"] = df["is_current_rookie"].fillna(False)
+    df["needs_validation_bool"] = df["needs_validation"].fillna(False)
+    df["high_conf_bool"] = df["preview_confidence"].fillna("") == "high"
+    df["medium_conf_bool"] = df["preview_confidence"].fillna("") == "medium"
+    score = round(
+        float(df["high_conf_bool"].sum() + df["medium_conf_bool"].sum() * 0.35 + df["is_rookie_bool"].sum() * 0.25 - df["needs_validation_bool"].sum() * 0.15),
+        1,
+    )
+    schedule_context = _DATA.get("team_schedule_context_2026")
+    schedule_row = pd.DataFrame()
+    if schedule_context is not None and not schedule_context.empty:
+        schedule_row = schedule_context[schedule_context["team"].astype(str).str.upper() == team]
 
-    row_df = gaps_df[gaps_df["team_abbr"] == team]
-    if row_df.empty:
-        raise HTTPException(status_code=404, detail=f"No data for team: {team}")
-    row = row_df.iloc[0]
+    def preview_player_rows(frame, limit=40):
+        out = []
+        cols = [
+            "player_key", "player_name", "position", "preview_team", "latest_local_team",
+            "preview_status", "preview_confidence", "preview_roster_status", "is_current_rookie",
+            "has_depth_chart_2026", "has_roster_movement_2026", "needs_validation",
+            "identity_override_applied_2026", "identity_override_reason_2026",
+            "draft_year", "draft_round", "draft_pick", "college",
+        ]
+        for _, r in frame.head(limit).iterrows():
+            out.append({c: nan_to_none(r.get(c)) for c in cols if c in frame.columns})
+        return out
 
-    # Unit gaps vs championship template
-    unit_gaps = {}
-    for unit, champ_val in CHAMP_TEMPLATE.items():
-        unit_gaps[unit] = {
-            "grade":              nan_to_none(row.get(unit)),
-            "championship_avg":   champ_val,
-            "gap":                nan_to_none(row.get(f"gap_{unit}")),
-        }
-
-    # Top surplus players on roster
-    off_df = _DATA.get("off", pd.DataFrame())
-    dfd_df = _DATA.get("def", pd.DataFrame())
-    team_off = off_df[off_df["current_team"] == team] if not off_df.empty else pd.DataFrame()
-    team_def = dfd_df[dfd_df["current_team"] == team] if not dfd_df.empty else pd.DataFrame()
-
-    top_offense = []
-    if not team_off.empty:
-        for _, r in team_off.nlargest(10, "surplus_m").iterrows():
-            top_offense.append({
-                "player_key": f"gsis:{r.get('player_id')}" if pd.notna(r.get("player_id")) else None,
-                "player_name": r["player_name"],
-                "position":    r["pos_model"],
-                "pff_grade":   nan_to_none(r.get("pff_off_grades_offense")),
-                "cap_hit_m":   nan_to_none(r["cap_hit_m"]),
-                "surplus_m":   nan_to_none(r["surplus_m"]),
-                "confidence":  r["cred_tier"],
-            })
-
-    top_defense = []
-    if not team_def.empty:
-        for _, r in team_def.nlargest(10, "surplus_m").iterrows():
-            top_defense.append({
-                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
-                "player_name": r.get("player", str(r.get("gsis_id", "?"))),
-                "position":    r["pos_model"],
-                "pff_grade":   nan_to_none(r.get("perf_grade")),
-                "cap_hit_m":   nan_to_none(r["cap_hit_m"]),
-                "surplus_m":   nan_to_none(r["surplus_m"]),
-                "confidence":  r["cred_tier"],
-            })
-
-    # League rank
-    ranked    = gaps_df[gaps_df["season"] == 2024].sort_values(
-        "total_deficit", ascending=False
-    ).reset_index(drop=True)
-    ranked["rank"] = ranked.index + 1
-    team_rank_row  = ranked[ranked["team_abbr"] == team]
-    league_rank    = int(team_rank_row["rank"].values[0]) if not team_rank_row.empty else None
-
+    confidence_order = {"high": 0, "medium": 1, "low": 2}
+    df["_confidence_sort"] = df["preview_confidence"].map(confidence_order).fillna(3)
+    sorted_df = df.sort_values(
+        ["_confidence_sort", "position", "player_name"],
+        ascending=[True, True, True],
+        na_position="last",
+    )
+    rookies = df[df["is_current_rookie"].fillna(False)].sort_values(
+        ["draft_round", "draft_pick", "player_name"],
+        na_position="last",
+    )
+    validation = df[df["needs_validation"].fillna(False)].sort_values(["position", "player_name"])
     return {
-        "team":           team,
-        "season":         2024,
-        "total_gap_score": nan_to_none(row["total_deficit"]),
-        "league_rank":    league_rank,
-        "league_total":   len(ranked),
-        "unit_gaps":      unit_gaps,
-        "top_surplus_players": {
-            "offense": top_offense,
-            "defense": top_defense,
+        "team": team,
+        "season": 2026,
+        "source": "players_preview_2026",
+        "warning": "2026 preview roster, depth and rookie context. The coverage score measures data coverage, not team quality.",
+        "preview_coverage_score": score,
+        "schedule_context": row_to_dict(schedule_row.iloc[0], [
+            "schedule_context_rank_2026", "schedule_context_2026_v1",
+            "projected_market_wins_2026", "moneyline_games_2026",
+            "missing_moneyline_games_2026", "avg_implied_win_prob_2026",
+            "avg_spread_team_2026", "home_games_2026", "away_games_2026",
+            "neutral_games_2026", "division_games_2026", "avg_rest_days_2026",
+            "min_rest_days_2026", "net_rest_days_2026", "short_rest_games_2026",
+            "extended_rest_games_2026", "rest_advantage_games_2026",
+            "rest_disadvantage_games_2026", "road_travel_miles_approx_2026",
+        ]) if not schedule_row.empty else {},
+        "counts": {
+            "players": int(len(df)),
+            "high_confidence": int(df["high_conf_bool"].sum()),
+            "medium_confidence": int(df["medium_conf_bool"].sum()),
+            "preview_only": int(df["is_preview_only_bool"].sum()),
+            "rookies": int(df["is_rookie_bool"].sum()),
+            "needs_validation": int(df["needs_validation_bool"].sum()),
         },
-    }
-
-
-@app.get("/rankings")
-def rankings(
-    position:       Optional[str] = Query(None, description="QB, WR, RB, TE, DL, LB, DB, G, T, C"),
-    side:           Optional[str] = Query(None, description="offense, defense, or ol"),
-    team:           Optional[str] = Query(None, description="Team abbreviation (e.g. SF, KC)"),
-    min_confidence: Optional[str] = Query(None, description="high, medium, or low"),
-    season:         int           = Query(2024),
-    limit:          int           = Query(50, le=500, ge=1),
-):
-    """Ranked player list. Filterable by position, team, side, and confidence."""
-    # Validate inputs
-    pos_upper = position.upper() if position else None
-    if pos_upper and pos_upper not in VALID_POSITIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid position '{position}'. Valid: {sorted(VALID_POSITIONS)}",
-        )
-    side_lower = side.lower() if side else None
-    if side_lower and side_lower not in VALID_SIDES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid side '{side}'. Valid: offense, defense, ol",
-        )
-    conf_lower = min_confidence.lower() if min_confidence else None
-    if conf_lower and conf_lower not in VALID_CONFIDENCE:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid confidence '{min_confidence}'. Valid: high, medium, low",
-        )
-
-    include_offense = (side_lower not in {"defense", "ol"}) and (
-        pos_upper is None or pos_upper in OFFENSE_POSITIONS
-    )
-    include_defense = (side_lower not in {"offense", "ol"}) and (
-        pos_upper is None or pos_upper in DEFENSE_POSITIONS
-    )
-    include_ol = (side_lower not in {"offense", "defense"}) and (
-        pos_upper is None or pos_upper in OL_POSITIONS
-    )
-
-    def apply_filters(df, pos_col, team_col, cred_col):
-        if pos_upper:
-            df = df[df[pos_col] == pos_upper]
-        if team:
-            df = df[df[team_col] == team.upper()]
-        if conf_lower == "high":
-            df = df[df[cred_col].str.startswith("High", na=False)]
-        elif conf_lower == "medium":
-            df = df[df[cred_col].str.startswith("High", na=False) | df[cred_col].str.startswith("Med", na=False)]
-        return df
-
-    rows = []
-
-    if include_offense:
-        off = apply_filters(
-            _DATA.get("off", pd.DataFrame()).copy(),
-            "pos_model", "current_team", "cred_tier",
-        )
-        for _, r in off.iterrows():
-            rows.append({
-                "player_key": f"gsis:{r.get('player_id')}" if pd.notna(r.get("player_id")) else None,
-                "player_name": r["player_name"],
-                "position":    r["pos_model"],
-                "team":        nan_to_none(r.get("current_team")),
-                "side":        "offense",
-                "pff_grade":   nan_to_none(r.get("pff_off_grades_offense")),
-                "cap_hit_m":   nan_to_none(r["cap_hit_m"]),
-                "surplus_m":   nan_to_none(r["surplus_m"]),
-                "confidence":  r["cred_tier"],
-                "years_exp":   nan_to_none(r.get("years_exp")),
-            })
-
-    if include_defense:
-        dfd = apply_filters(
-            _DATA.get("def", pd.DataFrame()).copy(),
-            "pos_model", "current_team", "cred_tier",
-        )
-        for _, r in dfd.iterrows():
-            rows.append({
-                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
-                "player_name": r.get("player", str(r.get("gsis_id", "?"))),
-                "position":    r["pos_model"],
-                "team":        nan_to_none(r.get("current_team")),
-                "side":        "defense",
-                "pff_grade":   nan_to_none(r.get("perf_grade")),
-                "cap_hit_m":   nan_to_none(r["cap_hit_m"]),
-                "surplus_m":   nan_to_none(r["surplus_m"]),
-                "confidence":  r["cred_tier"],
-                "years_exp":   nan_to_none(r.get("years_exp")),
-            })
-
-    if include_ol:
-        ol = apply_filters(
-            _DATA.get("ol", pd.DataFrame()).copy(),
-            "position", "current_team", "cred_tier",
-        )
-        for _, r in ol.iterrows():
-            rows.append({
-                "player_key": f"gsis:{r.get('gsis_id')}" if pd.notna(r.get("gsis_id")) else None,
-                "player_name": r["player_name"],
-                "position":    r["position"],
-                "team":        nan_to_none(r.get("current_team")),
-                "side":        "ol",
-                "pff_grade":   nan_to_none(r.get("grades_pass_block")),
-                "cap_hit_m":   nan_to_none(r["cap_hit_m"]),
-                "surplus_m":   nan_to_none(r["surplus_m"]),
-                "confidence":  r["cred_tier"],
-                "years_exp":   None,
-            })
-
-    rows.sort(key=lambda x: (x["surplus_m"] or -999), reverse=True)
-    return {
-        "count":   len(rows[:limit]),
-        "filters": {
-            "position": position, "side": side,
-            "team": team, "min_confidence": min_confidence,
-        },
-        "players": rows[:limit],
-    }
-
-
-@app.get("/internal-rankings")
-def internal_rankings(
-    position: Optional[str] = Query(None, description="QB, WR, RB, TE, DL, LB, DB, G, T, C"),
-    team: Optional[str] = Query(None, description="Team abbreviation"),
-    current_only: bool = Query(True),
-    limit: int = Query(100, le=500, ge=1),
-):
-    """Internal position-aware player grades v1."""
-    grades = _DATA.get("internal_grades_v1")
-    if grades is None or grades.empty:
-        return {"count": 0, "players": []}
-
-    df = grades.copy()
-    if current_only and "is_current_local" in df.columns:
-        df = df[df["is_current_local"].fillna(False)]
-    if position:
-        df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
-    if team:
-        df = df[df["latest_team"].fillna("").astype(str).str.upper() == team.upper()]
-
-    df = df.sort_values("internal_grade_v1", ascending=False).head(limit)
-    players = []
-    for _, row in df.iterrows():
-        players.append({
-            "player_key": nan_to_none(row.get("player_key")),
-            "player_name": nan_to_none(row.get("player_name")),
-            "position": nan_to_none(row.get("position")),
-            "team": nan_to_none(row.get("latest_team")),
-            "internal_grade": nan_to_none(row.get("internal_grade_v1")),
-            "grade_bucket": nan_to_none(row.get("grade_bucket_v1")),
-            "grade_confidence": nan_to_none(row.get("grade_confidence_v1")),
-            "position_group": nan_to_none(row.get("position_group_v1")),
-            "latest_graded_season": nan_to_none(row.get("latest_graded_season_v1")),
-        })
-    return {"count": len(players), "players": players}
-
-
-@app.get("/team-strength")
-def team_strength(limit: int = Query(32, le=32, ge=1)):
-    """Early team strength v0 from local internal grades."""
-    teams = _DATA.get("team_strength")
-    if teams is None or teams.empty:
-        return {"count": 0, "teams": []}
-    rows = teams.sort_values("rank").head(limit)
-    cols = [
-        "rank", "team", "team_strength_v0", "qb_grade", "offense_grade",
-        "defense_grade", "ol_grade", "top30_depth_grade",
-        "avg_availability_risk", "graded_players",
-    ]
-    return {
-        "count": len(rows),
-        "teams": [{c: nan_to_none(row.get(c)) for c in cols} for _, row in rows.iterrows()],
-        "warning": "v0 local-only ranking. Does not yet include live injuries, true 2026 rosters, or coaching changes.",
+        "roster_preview": preview_player_rows(sorted_df, 80),
+        "rookies": preview_player_rows(rookies, 30),
+        "needs_validation": preview_player_rows(validation, 30),
     }
 
 
@@ -2304,52 +1448,17 @@ def team_strength(limit: int = Query(32, le=32, ge=1)):
 def rookies(
     position:   Optional[str] = Query(None, description="Filter by position"),
     draft_year: Optional[int] = Query(2026, description="Filter by draft year"),
-    mode:       Optional[str] = Query(None, description="Use mode=historical for all modeled historical draft classes"),
     limit:      int           = Query(500, le=500, ge=1),
 ):
-    """Draft class / rookie view. 2026 is prospects; 2025 is current rookies."""
-    rk = _DATA.get("rookie", pd.DataFrame())
-    historical_years = []
-    if not rk.empty and "draft_year" in rk.columns:
-        historical_years = sorted(
-            pd.to_numeric(rk["draft_year"], errors="coerce").dropna().astype(int).unique().tolist(),
-            reverse=True,
-        )
-
-    use_historical_all = (mode or "").lower() == "historical" or draft_year == 0
+    """Draft class / rookie view. 2026 is the newest class; 2025 is last season's rookies."""
     selected_year = 2026 if draft_year is None else int(draft_year)
-    if selected_year == 2026 and not use_historical_all:
+    if selected_year not in (2025, 2026):
+        raise HTTPException(status_code=400, detail="Only the 2025 and 2026 draft classes are available")
+    if selected_year == 2026:
         candidates = _DATA.get("draft_class_2026", pd.DataFrame())
         if candidates.empty:
-            return {"count": 0, "source": "draft_class_2026", "available_draft_years": historical_years, "players": []}
+            return {"count": 0, "source": "draft_class_2026", "players": []}
         df = candidates.copy()
-        projections = _DATA.get("rookie_model_v1_2026", pd.DataFrame())
-        if not projections.empty and "player_name" in projections.columns:
-            proj = projections.copy()
-            proj["_name_norm"] = proj["player_name"].map(normalize_person_name)
-            proj["_has_pick"] = proj["draft_pick"].notna() if "draft_pick" in proj.columns else False
-            proj["_projection_conf_rank"] = proj.get(
-                "projection_confidence_v1",
-                pd.Series("low", index=proj.index),
-            ).fillna("low").map({"high": 0, "medium": 1, "low": 2}).fillna(2)
-            proj = proj.sort_values(
-                ["_has_pick", "_projection_conf_rank", "projected_internal_grade_v1"],
-                ascending=[False, True, False],
-                na_position="last",
-            ).drop_duplicates("_name_norm")
-            projection_cols = [
-                "_name_norm", "projected_internal_grade_v1", "raw_model_internal_grade_v1",
-                "draft_capital_prior_v1", "projection_basis_v1",
-                "projection_confidence_v1", "available_feature_families_v1",
-                "missing_feature_families_v1", "recruiting_stars",
-                "recruiting_rating", "recruiting_ranking",
-            ]
-            df["_name_norm"] = df["player_name"].map(normalize_person_name)
-            df = df.merge(
-                proj[[c for c in projection_cols if c in proj.columns]],
-                on="_name_norm",
-                how="left",
-            )
         if position:
             pos = position.upper()
             df = df[
@@ -2360,27 +1469,17 @@ def rookies(
         players = []
         for _, r in df.iterrows():
             players.append({
-                "player_key": f"draft:2026:{str(r.get('player_name')).lower().replace(' ', '-')}",
+                "player_key": _prospect_key(r),
                 "player_name": nan_to_none(r.get("player_name")),
                 "position": nan_to_none(r.get("position")),
-                "team": nan_to_none(r.get("team")),
+                "team": canonical_team_code(r.get("team")),
                 "draft_year": 2026,
                 "draft_round": nan_to_none(r.get("round")),
                 "draft_pick": nan_to_none(r.get("pick")),
                 "college": nan_to_none(r.get("college")),
                 "preview_status": "draft_class_2026",
-                "preview_confidence": "medium",
-                "needs_validation": True,
-                "pre_draft_grade": None,
-                "projected_yr1_3_grade": nan_to_none(r.get("projected_internal_grade_v1")),
-                "projected_internal_grade_v1": nan_to_none(r.get("projected_internal_grade_v1")),
-                "projection_confidence_v1": nan_to_none(r.get("projection_confidence_v1")),
-                "projection_basis_v1": nan_to_none(r.get("projection_basis_v1")),
-                "available_feature_families_v1": nan_to_none(r.get("available_feature_families_v1")),
-                "missing_feature_families_v1": nan_to_none(r.get("missing_feature_families_v1")),
-                "recruiting_stars": nan_to_none(r.get("recruiting_stars")),
-                "recruiting_rating": nan_to_none(r.get("recruiting_rating")),
-                "recruiting_ranking": nan_to_none(r.get("recruiting_ranking")),
+                "preview_confidence": "high" if pd.notna(r.get("pick")) else "medium",
+                "needs_validation": bool(pd.isna(r.get("pick"))),
                 "forty": nan_to_none(r.get("forty")),
                 "height": nan_to_none(r.get("ht")),
                 "weight": nan_to_none(r.get("wt")),
@@ -2388,197 +1487,105 @@ def rookies(
         return {
             "count": len(players),
             "source": "draft_class_2026",
-            "available_draft_years": historical_years,
-            "warning": "2026 draft class/prospect board from local preview files. Team/pick order is candidate/mock context, not final NFL roster truth. Rookie Model v1 projections are shown where local college/combine coverage exists.",
+            "warning": "2026 draft class: 257 drafted players plus undrafted combine participants, pulled from nflverse in May 2026. NFL stats for this class are not loaded.",
             "players": players,
         }
 
     preview = _DATA.get("players_preview_2026", pd.DataFrame())
-    use_preview = selected_year == 2025
-    if use_preview and not preview.empty:
-        df = preview[preview["is_current_rookie"].fillna(False)].copy()
-        if position:
-            df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
-        if draft_year:
-            df = df[df["draft_year"].fillna(2025).astype(float).astype(int) == int(draft_year)]
-        conf_order = {"high": 0, "medium": 1, "low": 2}
-        df["_confidence_rank"] = df["preview_confidence"].fillna("low").map(conf_order).fillna(2)
-        df = df.sort_values(
-            ["_confidence_rank", "draft_round", "draft_pick", "player_name"],
-            ascending=[True, True, True, True],
-            na_position="last",
-        ).head(limit)
-        players = []
-        for _, r in df.iterrows():
-            players.append({
-                "player_key": nan_to_none(r.get("player_key")),
-                "player_name": nan_to_none(r.get("player_name")),
-                "position": nan_to_none(r.get("position")),
-                "team": nan_to_none(r.get("preview_team") or r.get("team")),
-                "draft_year": nan_to_none(r.get("draft_year")),
-                "draft_round": nan_to_none(r.get("draft_round")),
-                "draft_pick": nan_to_none(r.get("draft_pick")),
-                "college": nan_to_none(r.get("college")),
-                "preview_status": nan_to_none(r.get("preview_status")),
-                "preview_confidence": nan_to_none(r.get("preview_confidence")),
-                "needs_validation": truthy(r.get("needs_validation")),
-                "pre_draft_grade": None,
-                "projected_yr1_3_grade": None,
-                "recruiting_stars": None,
-            })
-        return {
-            "count": len(players),
-            "source": "players_preview_2026",
-            "available_draft_years": historical_years,
-            "warning": "2026 preview rookies. Projection model scores are not available for this full class yet.",
-            "players": players,
-        }
-
-    if rk.empty:
-        return {"count": 0, "source": "model4_rookie_projections", "available_draft_years": [], "players": []}
-
+    if preview.empty:
+        return {"count": 0, "source": "players_preview_2026", "players": []}
+    df = preview[preview["is_current_rookie"].fillna(False)].copy()
     if position:
-        pos_upper = position.upper()
-        if pos_upper not in OFFENSE_POSITIONS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid position '{position}'. Rookie data covers: {sorted(OFFENSE_POSITIONS)}",
-            )
-        rk = rk[rk["pos_model"] == pos_upper]
-    if draft_year and not use_historical_all:
-        rk = rk[rk["draft_year"] == draft_year]
-
-    rk = rk.sort_values("projected_yr1_3_grade", ascending=False).head(limit)
-
-    players = [
-        {
-            "player_name":          r.get("player_name"),
-            "position":             r.get("pos_model"),
-            "team":                 nan_to_none(r.get("current_team")),
-            "draft_year":           nan_to_none(r.get("draft_year")),
-            "draft_round":          nan_to_none(r.get("draft_round")),
-            "draft_pick":           nan_to_none(r.get("draft_pick")),
-            "recruiting_stars":     nan_to_none(r.get("recruiting_stars")),
-            "pre_draft_grade":      nan_to_none(r.get("preDraftGrade")),
-            "projected_yr1_3_grade": nan_to_none(r.get("projected_yr1_3_grade")),
-        }
-        for _, r in rk.iterrows()
-    ]
+        df = df[df["position"].fillna("").astype(str).str.upper() == position.upper()]
+    if draft_year:
+        df = df[df["draft_year"].fillna(2025).astype(float).astype(int) == int(draft_year)]
+    conf_order = {"high": 0, "medium": 1, "low": 2}
+    df["_confidence_rank"] = df["preview_confidence"].fillna("low").map(conf_order).fillna(2)
+    df = df.sort_values(
+        ["_confidence_rank", "draft_round", "draft_pick", "player_name"],
+        ascending=[True, True, True, True],
+        na_position="last",
+    ).head(limit)
+    players = []
+    for _, r in df.iterrows():
+        players.append({
+            "player_key": nan_to_none(r.get("player_key")),
+            "player_name": nan_to_none(r.get("player_name")),
+            "position": nan_to_none(r.get("position")),
+            "team": nan_to_none(r.get("preview_team") or r.get("team")),
+            "draft_year": nan_to_none(r.get("draft_year")),
+            "draft_round": nan_to_none(r.get("draft_round")),
+            "draft_pick": nan_to_none(r.get("draft_pick")),
+            "college": nan_to_none(r.get("college")),
+            "preview_status": nan_to_none(r.get("preview_status")),
+            "preview_confidence": nan_to_none(r.get("preview_confidence")),
+            "needs_validation": truthy(r.get("needs_validation")),
+        })
     return {
         "count": len(players),
-        "source": "model4_rookie_projections",
-        "available_draft_years": historical_years,
-        "warning": "Historical rookie model view. 2025 current rookies and 2026 prospects use separate preview views.",
+        "source": "players_preview_2026",
+        "warning": "2025 draft class in 2026 season roster context. Some rows are preview-only.",
         "players": players,
     }
 
 
 @app.get("/teams")
-def list_teams(season: int = Query(2026, description="2026 preview or 2024 model")):
-    """List teams. 2026 uses preview roster coverage; 2024 uses model gap scores."""
-    if int(season) == 2026:
-        preview = _DATA.get("players_preview_2026")
-        if preview is None or preview.empty:
-            return {"teams": [], "warning": "2026 preview index not loaded"}
-        df = preview[preview["preview_team"].notna()].copy()
-        df["preview_team"] = df["preview_team"].map(canonical_team_code)
-        has_2026_evidence = (
-            df["has_depth_chart_2026"].fillna(False)
-            | df["is_current_rookie"].fillna(False)
-            | df["has_roster_movement_2026"].fillna(False)
-        )
-        df = df[has_2026_evidence].copy()
-        df["is_preview_only_bool"] = ~df["is_in_players_master"].fillna(False)
-        df["is_rookie_bool"] = df["is_current_rookie"].fillna(False)
-        df["is_depth_bool"] = df["has_depth_chart_2026"].fillna(False)
-        df["is_movement_bool"] = df["has_roster_movement_2026"].fillna(False)
-        df["needs_validation_bool"] = df["needs_validation"].fillna(False)
-        df["high_conf_bool"] = df["preview_confidence"].fillna("") == "high"
-        df["medium_conf_bool"] = df["preview_confidence"].fillna("") == "medium"
-        grouped = df.groupby("preview_team").agg(
-            players=("player_key", "count"),
-            high_confidence=("high_conf_bool", "sum"),
-            medium_confidence=("medium_conf_bool", "sum"),
-            preview_only=("is_preview_only_bool", "sum"),
-            rookies=("is_rookie_bool", "sum"),
-            depth_chart_players=("is_depth_bool", "sum"),
-            movement_players=("is_movement_bool", "sum"),
-            needs_validation=("needs_validation_bool", "sum"),
-        ).reset_index().rename(columns={"preview_team": "team"})
-        grouped["preview_strength_score"] = (
-            grouped["high_confidence"] * 1.0
-            + grouped["medium_confidence"] * 0.35
-            + grouped["rookies"] * 0.25
-            - grouped["needs_validation"] * 0.15
-        ).round(1)
-        model = _DATA.get("team_strength_2026")
-        schedule_context = _DATA.get("team_schedule_context_2026")
-        source = "players_preview_2026"
-        warning = "Preview roster coverage score, not a win projection. Uses current preview/depth/rookie data only."
-        if model is not None and not model.empty:
-            model_cols = [
-                "team", "rank", "team_strength_2026_v1", "raw_strength_2026_v1",
-                "qb_score", "skill_score", "ol_score", "dl_score", "lb_score",
-                "db_score", "st_score", "top30_depth_score", "confidence_penalty",
-                "validation_rate", "graded_players",
-            ]
-            grouped = grouped.merge(
-                model[[c for c in model_cols if c in model.columns]],
-                on="team",
-                how="left",
-                suffixes=("", "_model"),
-            )
-            if schedule_context is not None and not schedule_context.empty:
-                schedule_cols = [
-                    "team", "schedule_context_rank_2026", "schedule_context_2026_v1",
-                    "projected_market_wins_2026", "moneyline_games_2026",
-                    "missing_moneyline_games_2026", "net_rest_days_2026",
-                    "short_rest_games_2026", "road_travel_miles_approx_2026",
-                ]
-                grouped = grouped.merge(
-                    schedule_context[[c for c in schedule_cols if c in schedule_context.columns]],
-                    on="team",
-                    how="left",
-                )
-            grouped = grouped.sort_values(
-                ["team_strength_2026_v1", "preview_strength_score"],
-                ascending=[False, False],
-                na_position="last",
-            ).reset_index(drop=True)
-            grouped["rank"] = grouped.index + 1
-            source = "team_strength_2026_v1"
-            warning = "Team strength v1 uses 2026 preview roster/depth/rookie context plus internal grades where matched. It is not yet a win-total or Super Bowl probability model."
-        else:
-            grouped = grouped.sort_values("preview_strength_score", ascending=False).reset_index(drop=True)
-            grouped["rank"] = grouped.index + 1
-        return {
-            "season": 2026,
-            "source": source,
-            "warning": warning,
-            "teams": [
-                {k: nan_to_none(v) for k, v in row.items()}
-                for row in grouped.to_dict(orient="records")
-            ],
-        }
-
-    gaps = _DATA.get("gaps")
-    if gaps is None:
-        raise HTTPException(status_code=503, detail="Team data not loaded")
-    ranked = (
-        gaps[gaps["season"] == 2024]
-        .sort_values("total_deficit", ascending=False)
-        .reset_index(drop=True)
-        .assign(rank=lambda df: df.index + 1)
+def list_teams():
+    """All teams with 2026 roster coverage and schedule context."""
+    preview = _DATA.get("players_preview_2026")
+    if preview is None or preview.empty:
+        return {"teams": [], "warning": "2026 preview index not loaded"}
+    df = preview[preview["preview_team"].notna()].copy()
+    df["preview_team"] = df["preview_team"].map(canonical_team_code)
+    has_2026_evidence = (
+        df["has_depth_chart_2026"].fillna(False)
+        | df["is_current_rookie"].fillna(False)
+        | df["has_roster_movement_2026"].fillna(False)
     )
-    return {
-        "season": 2024,
-        "source": "roster_optimizer_team_gaps_2024",
-        "teams": [
-            {
-                "team":           r["team_abbr"],
-                "rank":           int(r["rank"]),
-                "total_gap_score": nan_to_none(r["total_deficit"]),
-            }
-            for _, r in ranked.iterrows()
+    df = df[has_2026_evidence].copy()
+    df["is_preview_only_bool"] = ~df["is_in_players_master"].fillna(False)
+    df["is_rookie_bool"] = df["is_current_rookie"].fillna(False)
+    df["is_depth_bool"] = df["has_depth_chart_2026"].fillna(False)
+    df["is_movement_bool"] = df["has_roster_movement_2026"].fillna(False)
+    df["needs_validation_bool"] = df["needs_validation"].fillna(False)
+    df["high_conf_bool"] = df["preview_confidence"].fillna("") == "high"
+    df["medium_conf_bool"] = df["preview_confidence"].fillna("") == "medium"
+    grouped = df.groupby("preview_team").agg(
+        players=("player_key", "count"),
+        high_confidence=("high_conf_bool", "sum"),
+        medium_confidence=("medium_conf_bool", "sum"),
+        preview_only=("is_preview_only_bool", "sum"),
+        rookies=("is_rookie_bool", "sum"),
+        depth_chart_players=("is_depth_bool", "sum"),
+        movement_players=("is_movement_bool", "sum"),
+        needs_validation=("needs_validation_bool", "sum"),
+    ).reset_index().rename(columns={"preview_team": "team"})
+    grouped["preview_coverage_score"] = (
+        grouped["high_confidence"] * 1.0
+        + grouped["medium_confidence"] * 0.35
+        + grouped["rookies"] * 0.25
+        - grouped["needs_validation"] * 0.15
+    ).round(1)
+    schedule_context = _DATA.get("team_schedule_context_2026")
+    if schedule_context is not None and not schedule_context.empty:
+        schedule_cols = [
+            "team", "schedule_context_rank_2026", "schedule_context_2026_v1",
+            "projected_market_wins_2026", "moneyline_games_2026",
+            "missing_moneyline_games_2026", "net_rest_days_2026",
+            "short_rest_games_2026", "road_travel_miles_approx_2026",
         ]
+        grouped = grouped.merge(
+            schedule_context[[c for c in schedule_cols if c in schedule_context.columns]],
+            on="team",
+            how="left",
+        )
+    grouped = grouped.sort_values("team").reset_index(drop=True)
+    return {
+        "season": 2026,
+        "source": "players_preview_2026",
+        "warning": "Coverage shows how much 2026 roster data is loaded for a team. It is not a team-quality ranking.",
+        "teams": [
+            {k: nan_to_none(v) for k, v in row.items()}
+            for row in grouped.to_dict(orient="records")
+        ],
     }

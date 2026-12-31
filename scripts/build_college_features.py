@@ -1,5 +1,5 @@
 """
-Build Model 4 input features:
+Build college and recruiting features per NFL player:
   1. recruiting_features.csv  -- stars, rating, ranking per gsis_id
   2. college_ppa_features.csv -- avg/best college PPA + preDraftGrade per gsis_id
 """
@@ -53,7 +53,7 @@ def normalize_school(s):
 
 print("Loading data...")
 recruiting = pd.read_csv(p('data/external/college/recruiting_players.csv'))
-nfl_draft_picks = pd.read_csv(p('data/nflverse/nfl_draft_picks.csv'))
+nfl_draft_picks = pd.read_csv(p('data/nflverse/draft_picks.csv'))
 college_draft_picks = pd.read_csv(
     p('data/external/college/draft_picks.csv'), low_memory=False
 )

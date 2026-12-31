@@ -3,40 +3,8 @@ import { useFetch } from '../hooks/useFetch'
 import { fetchPlayer } from '../api'
 import StatusBanner from '../components/StatusBanner'
 import PlayerHero from '../components/player/PlayerHero'
-import ContractCard from '../components/player/ContractCard'
-import PerformanceCard from '../components/player/PerformanceCard'
-import AdvancedStatsCard from '../components/player/AdvancedStatsCard'
 import NGSCard from '../components/player/NGSCard'
-import OLBlockingCard from '../components/player/OLBlockingCard'
-import SchemeFitCard from '../components/player/SchemeFitCard'
-import InjuryCard from '../components/player/InjuryCard'
 import CollegeCard from '../components/player/CollegeCard'
-import ContractStructureCard from '../components/player/ContractStructureCard'
-import RookieProjectionCard from '../components/player/RookieProjectionCard'
-
-function InternalGradeCard({ grade }) {
-  if (!grade) return null
-
-  return (
-    <div className="card internal-grade-card">
-      <div className="card-header">
-        <span className="card-title">Internal Grade {grade.version || 'v1'}</span>
-        <span className={`grade-bucket bucket-${grade.grade_bucket || 'ungraded'}`}>
-          {grade.grade_bucket || 'ungraded'}
-        </span>
-      </div>
-      <div className="internal-grade-main">
-        <span className="internal-grade-score">{grade.internal_grade ?? '-'}</span>
-        <div className="internal-grade-meta">
-          <span>{grade.grade_confidence || 'low'} confidence</span>
-          <span>{grade.graded_seasons ?? 0} graded seasons</span>
-          <span>latest {grade.latest_graded_season || '-'}</span>
-          {grade.position_group && <span>{grade.position_group}</span>}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function AvailabilityRiskCard({ risk }) {
   if (!risk || risk.availability_risk_v0 == null) return null
@@ -54,7 +22,7 @@ function AvailabilityRiskCard({ risk }) {
         </div>
         <span className="value-md">{value}%</span>
       </div>
-      <div className="internal-grade-meta">
+      <div className="meta-row">
         <span>avg games last 3: {risk.avg_games_last3 ?? '-'}</span>
         <span>latest {risk.latest_availability_season || '-'}</span>
       </div>
@@ -76,7 +44,6 @@ function DataCoverageCard({ data }) {
     <div className="card">
       <div className="card-header">
         <span className="card-title">Local Data Coverage</span>
-        {data.source === 'player_index' && <span className="text-muted">Index only</span>}
       </div>
 
       {available.length > 0 && (
@@ -165,7 +132,7 @@ function CareerStatsCard({ career }) {
 
   const table = (title, rows) => rows.length > 0 && (
     <div style={{ marginTop: 14 }}>
-      <div className="surplus-col-title">{title}</div>
+      <div className="section-title">{title}</div>
       <div className="table-wrap compact-history">
         <table>
           <thead>
@@ -283,35 +250,6 @@ function ReturnStatsCard({ returns }) {
 function CollegeStatsCard({ stats }) {
   if (!stats) return null
   const cfbd = stats.cfbd_seasons || []
-  const pff = stats.pff || {}
-
-  const pffTable = (title, rows, columns) => rows?.length > 0 && (
-    <div style={{ marginTop: 14 }}>
-      <div className="surplus-col-title">{title}</div>
-      <div className="table-wrap compact-history">
-        <table>
-          <thead>
-            <tr>
-              <th>Season</th>
-              <th>Team</th>
-              {columns.map(([label]) => <th key={label}>{label}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {[...rows].reverse().map(row => (
-              <tr key={`${title}-${row.season}-${row.team_name || row.team}`}>
-                <td>{row.season}</td>
-                <td>{row.team_name || row.team || '-'}</td>
-                {columns.map(([label, key, fmt]) => (
-                  <td key={label}>{fmt ? fmt(row[key]) : num(row[key])}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
 
   return (
     <div className="card">
@@ -357,42 +295,9 @@ function CollegeStatsCard({ stats }) {
         </div>
       )}
 
-      {pffTable('PFF NCAA Passing', pff.passing, [
-        ['Cmp%', 'completion_percent', pct],
-        ['Yds', 'yards'],
-        ['TD', 'touchdowns'],
-        ['INT', 'interceptions'],
-        ['YPA', 'ypa', oneDecimal],
-        ['Grade', 'grades_pass', oneDecimal],
-      ])}
-      {pffTable('PFF NCAA Rushing', pff.rushing, [
-        ['Att', 'attempts'],
-        ['Yds', 'yards'],
-        ['TD', 'touchdowns'],
-        ['YPA', 'ypa', oneDecimal],
-      ])}
-      {pffTable('PFF NCAA Receiving', pff.receiving, [
-        ['Rec', 'receptions'],
-        ['Targets', 'targets'],
-        ['Catch%', 'caught_percent', pct],
-        ['Yds', 'yards'],
-        ['TD', 'touchdowns'],
-      ])}
-      {pffTable('PFF NCAA Defense', pff.defense, [
-        ['Tk', 'tackles'],
-        ['Ast', 'assists'],
-        ['Sack', 'sacks', oneDecimal],
-        ['INT', 'interceptions'],
-        ['PBU', 'pass_break_ups'],
-      ])}
-      {pffTable('PFF NCAA Blocking', pff.blocking, [
-        ['Games', 'player_game_count'],
-        ['Pos', 'position', value => value || '-'],
-      ])}
-
       {stats.ppa?.length > 0 && (
         <div style={{ marginTop: 14 }}>
-          <div className="surplus-col-title">College PPA</div>
+          <div className="section-title">College PPA</div>
           <div className="coverage-tags">
             {[...stats.ppa].reverse().map(row => (
               <span key={`ppa-${row.season}-${row.team}`}>
@@ -437,7 +342,7 @@ function CurrentContractCard({ contract }) {
 function PreviewDetailsCard({ details }) {
   if (!details) return null
   const flags = [
-    details.is_current_rookie && 'current rookie class',
+    details.is_current_rookie && '2025 draft class',
     details.has_depth_chart_2026 && '2026 depth chart',
     details.has_roster_movement_2026 && 'roster movement',
     details.preview_roster_status?.replaceAll('_', ' '),
@@ -465,12 +370,14 @@ function PreviewDetailsCard({ details }) {
           <span className="label">Local Team</span>
           <span className="value-sm">{details.latest_local_team || '-'}</span>
         </div>
-        <div>
-          <span className="label">Draft</span>
-          <span className="value-sm">
-            {details.draft_year ? `${details.draft_year} / R${details.draft_round || '-'} / P${details.draft_pick || '-'}` : '-'}
-          </span>
-        </div>
+        {details.draft_year && (
+          <div>
+            <span className="label">Draft</span>
+            <span className="value-sm">
+              {details.draft_year ? `${details.draft_year} / R${details.draft_round || '-'} / P${details.draft_pick || '-'}` : '-'}
+            </span>
+          </div>
+        )}
         <div>
           <span className="label">College</span>
           <span className="value-sm">{details.college || '-'}</span>
@@ -512,14 +419,14 @@ function ProspectDetailsCard({ details }) {
   return (
     <div className="card preview-card">
       <div className="card-header">
-        <span className="card-title">2026 Draft Prospect</span>
-        <span className="text-muted">candidate context</span>
+        <span className="card-title">2026 Draft Class</span>
+        <span className="text-muted">from nflverse</span>
       </div>
       <div className="preview-grid">
         <div>
-          <span className="label">Candidate Slot</span>
+          <span className="label">Draft Pick</span>
           <span className="value-sm">
-            R{details.candidate_round || '-'} / P{details.candidate_pick || '-'} / {details.candidate_team || '-'}
+            {details.draft_pick ? `R${details.draft_round} / P${details.draft_pick} / ${details.draft_team || '-'}` : 'Not drafted'}
           </span>
         </div>
         <div>
@@ -558,27 +465,14 @@ export default function PlayerReport() {
       <PlayerHero data={data} />
       <ProspectDetailsCard details={data.prospect_details} />
       <PreviewDetailsCard details={data.preview_details} />
-      <InternalGradeCard grade={data.internal_grade} />
       <AvailabilityRiskCard risk={data.availability_risk} />
-      <DataCoverageCard data={data} />
+      {data.source === 'player_index' && <DataCoverageCard data={data} />}
       <CareerStatsCard career={data.career_stats} />
       <ReturnStatsCard returns={data.return_stats} />
       <CollegeStatsCard stats={data.college_stats} />
       <CurrentContractCard contract={data.current_contract} />
-      <ContractCard cv={data.contract_value} />
-      <PerformanceCard perf={data.performance} />
-      <AdvancedStatsCard
-        pff_advanced={data.pff_advanced}
-        source={data.source}
-        position={data.position}
-      />
-      {data.source === 'ol' && <OLBlockingCard data={data.ol_blocking} />}
       <NGSCard ngs={data.ngs_tracking} />
-      <SchemeFitCard schemeFit={data.scheme_fit} />
-      <InjuryCard injury={data.injury_risk} />
-      <ContractStructureCard structure={data.contract_structure} />
       <CollegeCard college={data.college} recruiting={data.recruiting} />
-      <RookieProjectionCard projection={data.rookie_projection} />
     </div>
   )
 }

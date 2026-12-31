@@ -62,8 +62,8 @@ CONVERSIONS = [
     ),
     (
         "snap_counts",
-        "data/nflverse/snap_counts_weekly.csv",
-        "data/nflverse/snap_counts_weekly.parquet",
+        "data/nflverse/snap_counts.csv",
+        "data/nflverse/snap_counts.parquet",
         {},
     ),
     (
@@ -82,30 +82,6 @@ CONVERSIONS = [
         "injuries_weekly",
         "data/nflverse/injuries_weekly.csv",
         "data/nflverse/injuries_weekly.parquet",
-        {},
-    ),
-    (
-        "ncaa_offense_summary",
-        "data/pff/ncaa_offense_summary.csv",
-        "data/pff/ncaa_offense_summary.parquet",
-        {},
-    ),
-    (
-        "ncaa_defense_summary",
-        "data/pff/ncaa_defense_summary.csv",
-        "data/pff/ncaa_defense_summary.parquet",
-        {},
-    ),
-    (
-        "ncaa_offense_blocking",
-        "data/pff/ncaa_offense_blocking.csv",
-        "data/pff/ncaa_offense_blocking.parquet",
-        {},
-    ),
-    (
-        "master_unified",
-        "data/master/NFL_Master_unified.csv",
-        "data/master/NFL_Master_unified.parquet",
         {},
     ),
 ]

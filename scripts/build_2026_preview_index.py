@@ -178,6 +178,7 @@ def base_rows(players: pd.DataFrame) -> dict[str, dict]:
         rows[key] = {
             "player_key": key,
             "matched_player_key": key,
+            "aliases": p.get("aliases"),
             "player_name": p.get("player_name"),
             "player_name_norm": norm_name(p.get("player_name")),
             "position": p.get("position"),
@@ -344,6 +345,15 @@ def main() -> None:
         name = norm_name(p.get("player_name"))
         if name and name not in by_name:
             by_name[name] = str(p.get("player_key"))
+    # Nicknames and older spellings (Chigoziem/Chig Okonkwo). Only used when one current player has it.
+    alias_keys: dict[str, set[str]] = {}
+    for _, p in players[players["is_current_local"].fillna(False).astype(bool)].iterrows():
+        for alias in str(p.get("aliases") or "").split("|"):
+            if " " in alias:
+                alias_keys.setdefault(norm_name(alias), set()).add(str(p.get("player_key")))
+    for alias, keys in alias_keys.items():
+        if alias not in by_name and len(keys) == 1:
+            by_name[alias] = next(iter(keys))
 
     rows = base_rows(players)
 
@@ -425,6 +435,7 @@ def main() -> None:
     output["preview_confidence"] = output.apply(lambda r: choose_confidence(r.to_dict()), axis=1)
     output["search_text"] = (
         output["player_name"].fillna("").astype(str) + " "
+        + output["aliases"].fillna("").astype(str).str.replace("|", " ", regex=False) + " "
         + output["position"].fillna("").astype(str) + " "
         + output["team"].fillna("").astype(str) + " "
         + output["preview_team"].fillna("").astype(str) + " "

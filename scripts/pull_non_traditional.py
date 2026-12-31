@@ -6,7 +6,7 @@ Sources:
      (Already have birth_date in players_ref.csv — compute here)
   2. NFL Combine measurables — already in combine.csv, compute athletic scores
   3. College conference strength tier — from public Massey ratings / historical data
-  4. NFL Draft capital value — already have draft_values.csv (Baldwin/OTC/PFF curves)
+  4. NFL Draft capital value — already have draft_values.csv (Stuart/Johnson/Hill/OTC curves)
   5. Stadium/field conditions — roof type, surface from schedules.csv
   6. Weather splits — temp, wind, precipitation from schedules.csv
   7. Primetime performance splits — from player_stats_weekly.csv (night games)
@@ -311,7 +311,7 @@ else:
     print("  [WARN] schedules.csv not found — run pull_historical_extension.py first")
 
 # ── 6. DRAFT CAPITAL EFFICIENCY TABLE ────────────────────────────────────────
-section("6/9  Draft capital curves (Baldwin/OTC/PFF/Johnson)")
+section("6/9  Draft capital curves (Stuart/Johnson/Hill/OTC)")
 
 dv_path = os.path.join(NV, "draft_values.csv")
 if os.path.exists(dv_path):

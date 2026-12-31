@@ -218,7 +218,7 @@ def write_report(df: pd.DataFrame, conflicts: pd.DataFrame, missing: pd.DataFram
         lines.append("- Convert only clear/corroborated suggestions into a small generated override file.")
         lines.append("- Rebuild `players_preview_2026.csv` from source scripts after applying overrides.")
     lines.extend([
-        "- Re-run `scripts/audit_2026_preview_index.py`, `scripts/smoke_preview_api.py`, and team strength scripts.",
+        "- Re-run `scripts/audit_2026_preview_index.py`, and `scripts/smoke_preview_api.py`.",
         "- Do not edit `data/nflverse` or `players_master.csv` for these preview-only corrections.",
     ])
     (REPORTS / "preview_2026_validation_triage.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -25,45 +25,20 @@ export function searchPlayers(query, limit = 8) {
   return req(`/players/search?${p}`)
 }
 
-export function fetchTeam(abbr, { season = 2026 } = {}) {
-  const p = new URLSearchParams()
-  p.set('season', season)
-  return req(`/team/${encodeURIComponent(abbr)}?${p}`)
+export function fetchTeam(abbr) {
+  return req(`/team/${encodeURIComponent(abbr)}`)
 }
 
-export function fetchRankings({ position, side, team, minConfidence, season = 2024, limit = 100 } = {}) {
+export function fetchRookies({ position, draftYear, limit = 500 } = {}) {
   const p = new URLSearchParams()
   if (position) p.set('position', position)
-  if (side) p.set('side', side)
-  if (team) p.set('team', team)
-  if (minConfidence) p.set('min_confidence', minConfidence)
-  p.set('season', season)
-  p.set('limit', limit)
-  return req(`/rankings?${p}`)
-}
-
-export function fetchInternalRankings({ position, team, currentOnly = true, limit = 100 } = {}) {
-  const p = new URLSearchParams()
-  if (position) p.set('position', position)
-  if (team) p.set('team', team)
-  p.set('current_only', currentOnly)
-  p.set('limit', limit)
-  return req(`/internal-rankings?${p}`)
-}
-
-export function fetchRookies({ position, draftYear, mode, limit = 500 } = {}) {
-  const p = new URLSearchParams()
-  if (position) p.set('position', position)
-  if (mode) p.set('mode', mode)
   if (draftYear) p.set('draft_year', draftYear)
   p.set('limit', limit)
   return req(`/rookies?${p}`)
 }
 
-export function fetchTeams({ season = 2026 } = {}) {
-  const p = new URLSearchParams()
-  p.set('season', season)
-  return req(`/teams?${p}`)
+export function fetchTeams() {
+  return req('/teams')
 }
 
 export function fetchPreviewPlayers({ bucket = 'watchlist', position, team, limit = 250 } = {}) {
@@ -73,8 +48,4 @@ export function fetchPreviewPlayers({ bucket = 'watchlist', position, team, limi
   if (team) p.set('team', team)
   p.set('limit', limit)
   return req(`/preview/players?${p}`)
-}
-
-export function fetchHealth() {
-  return req('/health')
 }

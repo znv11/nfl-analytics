@@ -5,9 +5,6 @@ Why DuckDB:
   - Query any dataset with SQL from Python, R, JavaScript, Go, Java, or CLI
   - Reads CSV and Parquet natively — no loading step needed for analysis
   - Runs locally, no server required
-  - If this product is ever acquired, the buyer's C++/Go/Java stack connects
-    to the same .duckdb file via official client libraries without rewriting
-    any data pipeline
 
 Usage:
   python3 scripts/build_duckdb.py              # full rebuild
@@ -44,15 +41,15 @@ TABLES = [
     ("contracts_summary",  "data/contracts/contracts_summary.csv",       "Per-contract APY, total value, guaranteed"),
     ("injuries_weekly",    "data/nflverse/injuries_weekly.csv",          "Weekly Q/D/O/IR designations 2009-2025"),
     ("rosters_weekly",     "data/nflverse/rosters_weekly.csv",           "Week-by-week roster status 2002-2025"),
-    ("snap_counts",        "data/nflverse/snap_counts_weekly.csv",       "Weekly snap counts 2012-2025"),
+    ("snap_counts",        "data/nflverse/snap_counts.csv",              "Weekly snap counts 2012-2025"),
     ("depth_charts",       "data/nflverse/depth_charts.csv",             "Weekly depth charts 2012-2024"),
-    ("player_ids",         "data/nflverse/player_ids_crossref.csv",      "35-system ID crossref table"),
+    ("player_ids",         "data/nflverse/player_ids_crosswalk.csv",     "35-system ID crossref table"),
     ("combine",            "data/nflverse/combine.csv",                  "NFL Combine measurables 2000-2024"),
     ("schedules",          "data/nflverse/schedules.csv",                "Game schedules with venue/surface"),
-    ("nfl_draft_picks",    "data/nflverse/nfl_draft_picks.csv",          "Draft picks with CFB API IDs"),
-    ("qbr",                "data/nflverse/qbr.csv",                      "ESPN QBR 2006-2024"),
-    ("players_meta",       "data/nflverse/players_metadata.csv",         "Player bio data"),
-    ("draft_values",       "data/nflverse/draft_values.csv",             "Pick value models (Stuart, OTC, PFF)"),
+    ("nfl_draft_picks",    "data/nflverse/draft_picks.csv",              "Draft picks with CFB API IDs"),
+    ("qbr",                "data/nflverse/espn_qbr_season.csv",          "ESPN QBR 2006-2024"),
+    ("players_meta",       "data/nflverse/players_ref.csv",              "Player bio data"),
+    ("draft_values",       "data/nflverse/draft_values.csv",             "Pick value charts (Stuart, Johnson, Hill, OTC)"),
 
     # College football
     ("cfb_player_stats",   "data/external/college/player_season_stats.csv",  "College player stats 2004-2024"),
@@ -70,7 +67,7 @@ TABLES = [
     # External
     ("elo_ratings",        "data/external/fivethirtyeight/nfl_elo_games.csv", "538 Elo ratings 1920-present"),
     ("sleeper_players",    "data/external/sleeper_players.csv",              "Player metadata + depth chart"),
-    ("fantasy_adp",        "data/external/recruiting/fantasy_adp_2015-2024.csv", "Fantasy ADP 2015-2024"),
+    ("fantasy_adp",        "data/external/recruiting/fantasy_adp_2015_2023.csv", "Fantasy ADP 2015-2023"),
 ]
 
 
@@ -115,7 +112,7 @@ def load_table(conn, name, path_str, desc, force=False):
 
 def build_views(conn):
     """Create convenience views that join commonly used tables."""
-    # One row per player-season: box score stats + NGS passing. No PFF inputs.
+    # One row per player-season: box score stats + NGS passing.
     conn.execute("DROP VIEW IF EXISTS v_player_season")
     conn.execute("DROP VIEW IF EXISTS v_player_season_v5")
     conn.execute("""

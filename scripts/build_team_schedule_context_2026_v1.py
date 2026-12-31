@@ -1,7 +1,7 @@
 """
 Build additive 2026 team schedule/rest context.
 
-This does not overwrite team strength. It creates a schedule-context layer that
+It creates a schedule-context layer that
 can be used by team-strength models and UI explanations.
 
 Outputs:

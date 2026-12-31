@@ -7,7 +7,7 @@ export default function NGSCard({ ngs }) {
   return (
     <div className="card">
       <div className="card-header">
-        <span className="card-title">Next Gen Stats (2024)</span>
+        <span className="card-title">Next Gen Stats{ngs.season ? ` (${ngs.season})` : ''}</span>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>NFL Tracking</span>
       </div>
       <div className="card-grid card-grid-3">

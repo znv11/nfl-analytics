@@ -29,7 +29,9 @@ def main() -> None:
     api.load_data()
     client = TestClient(api.app)
 
-    assert_ok(client, "/health")
+    health = assert_ok(client, "/health")
+    if health.get("status") != "ok":
+        raise AssertionError(f"/health should be ok with all local files present; got {health}")
 
     searches = {
         "/players/search?q=tom%20brad&limit=3": "Tom Brady",
@@ -83,9 +85,9 @@ def main() -> None:
     if hester_returns.get("punt_return_tds") != 14 or hester_returns.get("kick_return_tds") != 5:
         raise AssertionError(f"Devin Hester return summary missing kick/punt return TDs; got {hester_returns}")
 
-    cribbs = assert_ok(client, "/player/Josh%20Cribbs")
-    if cribbs.get("player_name") != "Joshua Cribbs" or cribbs.get("return_stats", {}).get("total_return_yards") != 13488:
-        raise AssertionError("Josh Cribbs alias/search should resolve to Joshua Cribbs with return stats")
+    cribbs = assert_ok(client, "/player/Joshua%20Cribbs")
+    if cribbs.get("player_name") != "Josh Cribbs" or cribbs.get("return_stats", {}).get("total_return_yards") != 13488:
+        raise AssertionError("Joshua Cribbs should resolve by alias to Josh Cribbs with return stats")
 
     jacoby_old = assert_ok(client, "/player/gsis%3A00-0025460")
     jacoby_current = assert_ok(client, "/player/gsis%3A00-0040317")
@@ -135,17 +137,25 @@ def main() -> None:
     if "Cam Ward" not in names:
         raise AssertionError(f"2025 rookie view missing Cam Ward; got {names}")
 
-    team_2026 = assert_ok(client, "/team/NE?season=2026")
-    if team_2026.get("source") not in {"players_preview_2026", "team_strength_2026_v1"} or team_2026.get("season") != 2026:
-        raise AssertionError(f"2026 team page should stay in preview mode; got {team_2026.get('source')} {team_2026.get('season')}")
-    if team_2026.get("source") == "team_strength_2026_v1" and team_2026.get("team_strength_2026_v1") is None:
-        raise AssertionError("2026 team strength source should include team_strength_2026_v1")
+    mahomes = assert_ok(client, "/player/Patrick%20Mahomes")
+    if mahomes.get("team") != "KC" or not mahomes.get("ngs_tracking") or not mahomes.get("years_exp"):
+        raise AssertionError("Patrick Mahomes should show KC, experience and Next Gen Stats")
+
+    chig = assert_ok(client, "/players/search?q=chigoziem%20okonkwo&limit=3").get("players", [])
+    if len([p for p in chig if "Okonkwo" in str(p.get("player_name"))]) != 1:
+        raise AssertionError(f"Nicknames should not create duplicate players; got {chig}")
+
+    for path, status in {"/rookies?draft_year=2020": 400, "/player/zzzzqqqq": 404, "/team/zzzzqqqq": 404}.items():
+        res = client.get(path)
+        if res.status_code != status:
+            raise AssertionError(f"{path} should return {status}; got {res.status_code}")
+
+    team_2026 = assert_ok(client, "/team/NE")
+    if team_2026.get("source") != "players_preview_2026" or team_2026.get("season") != 2026:
+        raise AssertionError(f"Team page should use the 2026 preview; got {team_2026.get('source')} {team_2026.get('season')}")
     preview_rows = team_2026.get("roster_preview", [])
-    if preview_rows and "preview_roster_status" not in preview_rows[0]:
+    if not preview_rows or "preview_roster_status" not in preview_rows[0]:
         raise AssertionError("2026 team preview rows should expose preview_roster_status")
-    teams_2026 = assert_ok(client, "/teams?season=2026")
-    if teams_2026.get("source") == "team_strength_2026_v1" and len(teams_2026.get("teams", [])) != 32:
-        raise AssertionError("2026 team strength list should include exactly 32 teams")
     preview_watchlist = assert_ok(client, "/preview/players?bucket=unassigned&limit=25")
     if preview_watchlist.get("summary", {}).get("unassigned", 0) < 13 or preview_watchlist.get("summary", {}).get("retired", 0) < 1:
         raise AssertionError(f"Preview watchlist should expose unassigned/retired no-team rows; got {preview_watchlist.get('summary')}")

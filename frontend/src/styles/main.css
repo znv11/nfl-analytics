@@ -69,7 +69,6 @@ h3 { font-size: 1rem; font-weight: 600; }
 .value-md { font-size: 1.1rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
 .value-sm { font-size: 0.9rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
 .text-muted { color: var(--text-secondary); font-size: 0.85rem; }
-.muted-xs { color: var(--text-secondary); font-size: 0.68rem; line-height: 1.25; margin-top: 2px; max-width: 160px; }
 
 /* === 4. LAYOUT === */
 #root { display: flex; flex-direction: column; min-height: 100vh; }
@@ -79,8 +78,6 @@ h3 { font-size: 1rem; font-weight: 600; }
   padding: calc(var(--nav-height) + 24px) 16px 48px;
   width: 100%;
 }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .stat-strip {
   display: flex;
   gap: 24px;
@@ -313,16 +310,7 @@ h3 { font-size: 1rem; font-weight: 600; }
 .compact-history thead th:not(:first-child) { text-align: right; }
 .compact-history tbody td:nth-child(2),
 .compact-history thead th:nth-child(2) { text-align: left; }
-.internal-grade-card { border-color: rgba(61,142,248,0.35); }
-.internal-grade-main { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.internal-grade-score {
-  color: var(--accent);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1;
-}
-.internal-grade-meta { display: flex; gap: 10px; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.84rem; }
+.meta-row { display: flex; gap: 10px; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.84rem; }
 .grade-bucket {
   border-radius: 4px;
   padding: 2px 8px;
@@ -392,69 +380,7 @@ tbody td.wrap { white-space: normal; }
 }
 .player-link:hover { color: var(--accent); text-decoration: none; }
 
-/* === 10. GRADE BAR === */
-.grade-bar-wrap { display: flex; flex-direction: column; gap: 4px; }
-.grade-bar-label { font-size: 0.7rem; color: var(--text-secondary); }
-.grade-bar-track {
-  height: 8px;
-  background: var(--bg-elevated);
-  border-radius: 4px;
-  overflow: hidden;
-  width: 100%;
-}
-.grade-bar-fill {
-  height: 100%;
-  border-radius: 4px;
-  transition: width 0.3s ease;
-}
-.grade-bar-fill.grade-elite { background: var(--grade-elite); }
-.grade-bar-fill.grade-good  { background: var(--grade-good); }
-.grade-bar-fill.grade-mid   { background: var(--grade-mid); }
-.grade-bar-fill.grade-low   { background: var(--grade-low); }
-.grade-bar-num {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-.grade-bar-num.grade-elite { color: var(--grade-elite); }
-.grade-bar-num.grade-good  { color: var(--grade-good); }
-.grade-bar-num.grade-mid   { color: var(--grade-mid); }
-.grade-bar-num.grade-low   { color: var(--grade-low); }
-.grade-bar-inline { display: flex; align-items: center; gap: 8px; }
-.grade-bar-inline .grade-bar-track { width: 80px; flex-shrink: 0; }
-
-/* === 11. SURPLUS CHIP === */
-.surplus-chip {
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  font-size: 0.88rem;
-  padding: 2px 8px;
-  border-radius: 4px;
-  display: inline-block;
-  white-space: nowrap;
-}
-.surplus-chip.surplus-strong-pos { color: var(--surplus-strong-pos); background: rgba(22,163,74,0.12); }
-.surplus-chip.surplus-pos        { color: var(--surplus-pos);        background: rgba(34,197,94,0.10); }
-.surplus-chip.surplus-neutral    { color: var(--surplus-neutral);    background: rgba(100,116,139,0.12); }
-.surplus-chip.surplus-neg        { color: var(--surplus-neg);        background: rgba(239,68,68,0.10); }
-.surplus-chip.surplus-strong-neg { color: var(--surplus-strong-neg); background: rgba(220,38,38,0.12); }
-.surplus-chip.lg { font-size: 1.2rem; padding: 4px 12px; }
-
-/* === 12. CONFIDENCE BADGE === */
-.conf-badge {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 8px;
-  border-radius: 4px;
-  display: inline-block;
-  white-space: nowrap;
-}
-.conf-badge.conf-high { color: var(--conf-high); background: rgba(34,197,94,0.10); }
-.conf-badge.conf-med  { color: var(--conf-med);  background: rgba(245,158,11,0.10); }
-.conf-badge.conf-low  { color: var(--conf-low);  background: rgba(100,116,139,0.12); }
-
-/* === 13. TEAM BADGE === */
+/* === 10. TEAM BADGE === */
 .team-badge {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.78rem;
@@ -476,7 +402,7 @@ tbody td.wrap { white-space: normal; }
   color: var(--accent);
 }
 
-/* === 14. FILTER BAR === */
+/* === 11. FILTER BAR === */
 .filter-bar {
   display: flex;
   gap: 10px;
@@ -505,7 +431,7 @@ tbody td.wrap { white-space: normal; }
 }
 .filter-group select option { background: var(--bg-surface); }
 
-/* === 15. PLAYER HERO === */
+/* === 12. PLAYER HERO === */
 .player-hero {
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -555,7 +481,6 @@ tbody td.wrap { white-space: normal; }
   border-color: rgba(245,158,11,0.28);
 }
 .player-hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.hero-surplus-label { font-size: 0.7rem; color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase; }
 
 .preview-card { border-color: rgba(245,158,11,0.25); }
 .preview-grid {
@@ -577,45 +502,7 @@ tbody td.wrap { white-space: normal; }
   overflow-wrap: anywhere;
 }
 
-/* === 16. SCHEME FIT CHART === */
-.scheme-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-.scheme-name {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  width: 160px;
-  flex-shrink: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.scheme-track {
-  flex: 1;
-  height: 6px;
-  background: var(--bg-elevated);
-  border-radius: 3px;
-  overflow: hidden;
-}
-.scheme-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: var(--accent);
-  transition: width 0.3s ease;
-}
-.scheme-score {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  width: 30px;
-  text-align: right;
-  flex-shrink: 0;
-}
-
-/* === 17. STATUS BANNER === */
+/* === 13. STATUS BANNER === */
 .status-banner {
   display: flex;
   flex-direction: column;
@@ -654,35 +541,12 @@ tbody td.wrap { white-space: normal; }
   font-size: 0.86rem;
 }
 
-/* === 18. STAR RATING === */
+/* === 14. STAR RATING === */
 .stars { font-size: 0.9rem; letter-spacing: 1px; }
 .stars .star-on  { color: #f59e0b; }
 .stars .star-off { color: var(--text-muted); }
 
-/* === 19. UNIT GAP ROWS === */
-.unit-rows { display: flex; flex-direction: column; gap: 0; }
-.unit-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-.unit-row:last-child { border-bottom: none; }
-.unit-row-name { width: 160px; flex-shrink: 0; font-size: 0.85rem; color: var(--text-secondary); }
-.unit-row-grade { width: 48px; text-align: right; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; font-weight: 700; }
-.unit-row-track { flex: 1; height: 6px; background: var(--bg-elevated); border-radius: 3px; overflow: hidden; }
-.unit-row-fill { height: 100%; border-radius: 3px; background: var(--accent); }
-.unit-row-gap { width: 60px; text-align: right; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; }
-.unit-row-gap.pos { color: var(--gap-positive); }
-.unit-row-gap.neg { color: var(--gap-negative); }
-.unit-row-label { width: 80px; flex-shrink: 0; text-align: right; }
-
-/* === 20. QB PRESSURE TABLE === */
-.pressure-table table { font-size: 0.85rem; }
-.pressure-table thead th { font-size: 0.68rem; }
-
-/* === 21. LEAGUE RANK BANNER === */
+/* === 15. LEAGUE RANK BANNER === */
 .rank-banner {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -694,53 +558,27 @@ tbody td.wrap { white-space: normal; }
   margin-bottom: 4px;
 }
 .rank-num-lg { font-size: 2.5rem; font-weight: 800; font-family: 'JetBrains Mono', monospace; color: var(--accent); }
-.rank-of { font-size: 0.9rem; color: var(--text-secondary); }
 
-/* === 22. PAGE HEADER === */
+/* === 16. PAGE HEADER === */
 .page-header { margin-bottom: 24px; }
 .page-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
 .page-header .sub { color: var(--text-secondary); font-size: 0.9rem; }
+.section-title { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 12px; }
 
-/* === 23. SURPLUS PLAYERS GRID === */
-.surplus-section { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.surplus-col-title { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 12px; }
-.surplus-player-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-}
-.surplus-player-row:last-child { border-bottom: none; }
-.surplus-player-name { flex: 1; font-size: 0.9rem; font-weight: 600; }
-.surplus-player-pos { font-size: 0.75rem; color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; width: 30px; }
-
-/* === 24. TEAM OVERVIEW TABLE === */
-.team-rank-bar-wrap { display: flex; align-items: center; gap: 8px; }
-.team-rank-bar-track { width: 120px; height: 6px; background: var(--bg-elevated); border-radius: 3px; overflow: hidden; }
-.team-rank-bar-fill { height: 100%; border-radius: 3px; }
-.team-rank-bar-fill.pos { background: var(--grade-elite); }
-.team-rank-bar-fill.neg { background: var(--grade-low); }
-.gap-val { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.9rem; }
-.gap-val.pos { color: var(--gap-positive); }
-.gap-val.neg { color: var(--gap-negative); }
-
-/* === 25. RESPONSIVE === */
+/* === 17. RESPONSIVE === */
 @media (max-width: 768px) {
-  .two-col, .card-grid-2, .surplus-section, .preview-grid { grid-template-columns: 1fr; }
-  .three-col, .card-grid-3 { grid-template-columns: 1fr 1fr; }
+  .card-grid-2,
+.preview-grid { grid-template-columns: 1fr; }
+  .card-grid-3 { grid-template-columns: 1fr 1fr; }
   .player-hero { flex-direction: column; }
   .player-hero-right { align-items: flex-start; }
   .player-hero-name { font-size: 1.5rem; }
   .nav-links a { padding: 6px 8px; font-size: 0.82rem; }
   .nav-search { width: 160px; }
-  .unit-row-name { width: 120px; font-size: 0.8rem; }
-  .scheme-name { width: 120px; }
-  .team-rank-bar-track { width: 70px; }
 }
 
 @media (max-width: 480px) {
-  .three-col, .card-grid-3 { grid-template-columns: 1fr; }
+  .card-grid-3 { grid-template-columns: 1fr; }
   .nav-search { display: none; }
   .home-logo { font-size: 2rem; }
   .filter-bar { flex-direction: column; }
