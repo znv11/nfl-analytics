@@ -1,5 +1,7 @@
 # NFL Player Analytics Platform
 
+> **Status, 2026-12-31:** PFF data, and the grades, models and rankings built from it, were removed. Features that depended on them don't work until rebuilt on other data. Some sections below describe the earlier version. See `docs/pff-removal/NOTES.md`.
+
 End-to-end system for evaluating NFL player value, internal grades, rookie projections, availability risk, and team strength from local NFL datasets. Serves results through a FastAPI backend and React frontend.
 
 Before making meaningful changes, read `PROJECT_CHARTER.md`. It contains the project purpose, safety rules, current stable base, model philosophy, and near-term plan.

@@ -11,7 +11,7 @@ Why DuckDB:
 
 Usage:
   python3 scripts/build_duckdb.py              # full rebuild
-  python3 scripts/build_duckdb.py --table pff  # reload only pff tables
+  python3 scripts/build_duckdb.py --table combine  # reload only the combine table
 
 Output: data/master/sports_analytics.duckdb
 """
@@ -34,37 +34,8 @@ DB_PATH = PROJECT_ROOT / "data" / "master" / "sports_analytics.duckdb"
 # Add new entries here as new data sources are collected.
 # ─────────────────────────────────────────────────────────────────
 TABLES = [
-    # Master datasets
-    ("master_unified",     "data/master/NFL_Master_unified.csv",         "Master player-season dataset v3 (2012-2025)"),
-    ("master_v4",          "data/master/NFL_Master_v4.csv",              "Master v4 with PFF + college + NGS integrated"),
-    ("master_v5",          "data/master/NFL_Master_v5.csv",              "All-position roster-spine master with offense, defense, OL, and special teams"),
-
-    # PFF NFL grades
-    ("pff_offense",        "data/pff/offense_summary.csv",               "PFF offense grades 2006-2025"),
-    ("pff_defense",        "data/pff/defense_summary.csv",               "PFF defense grades 2006-2025"),
-    ("pff_passing",        "data/pff/passing_summary.csv",               "PFF QB passing grades"),
-    ("pff_passing_pres",   "data/pff/passing_pressure.csv",              "PFF QB grades under pressure"),
-    ("pff_passing_depth",  "data/pff/passing_depth.csv",                 "PFF QB grades by depth of target"),
-    ("pff_rushing",        "data/pff/rushing_summary.csv",               "PFF RB rushing grades"),
-    ("pff_receiving",      "data/pff/receiving_summary.csv",             "PFF WR/TE receiving grades"),
-    ("pff_blocking",       "data/pff/offense_blocking.csv",              "PFF OL blocking grades"),
-    ("pff_pass_block",     "data/pff/offense_pass_blocking.csv",         "PFF OL pass blocking grades"),
-    ("pff_pass_rush",      "data/pff/defense_pass_rush.csv",             "PFF DL/EDGE pass rush grades"),
-    ("pff_coverage",       "data/pff/defense_coverage.csv",              "PFF DB coverage grades"),
-    ("pff_teams",          "data/pff/team_overview.csv",                 "PFF team-level grades"),
-    ("pff_games",          "data/pff/games_by_week.csv",                 "PFF game list with IDs"),
-
-    # PFF NCAA grades
-    ("ncaa_pff_offense",   "data/pff/ncaa_offense_summary.csv",          "NCAA PFF offense grades 2010-2024"),
-    ("ncaa_pff_defense",   "data/pff/ncaa_defense_summary.csv",          "NCAA PFF defense grades 2010-2024"),
-    ("ncaa_pff_passing",   "data/pff/ncaa_passing_summary.csv",          "NCAA PFF QB passing grades"),
-    ("ncaa_pff_rushing",   "data/pff/ncaa_rushing_summary.csv",          "NCAA PFF rushing grades"),
-    ("ncaa_pff_receiving", "data/pff/ncaa_receiving_summary.csv",        "NCAA PFF receiving grades"),
-    ("ncaa_pff_blocking",  "data/pff/ncaa_offense_blocking.csv",         "NCAA PFF OL blocking grades"),
-    ("ncaa_pff_pass_rush", "data/pff/ncaa_defense_pass_rush.csv",        "NCAA PFF pass rush grades"),
-    ("ncaa_pff_coverage",  "data/pff/ncaa_defense_coverage.csv",         "NCAA PFF coverage grades"),
-
     # nflverse
+    ("player_stats_seasonal", "data/nflverse/player_stats_seasonal.csv", "Player season stats and fantasy points 1999-2024"),
     ("ngs_passing",        "data/nflverse/ngs_passing.csv",              "NGS: QB time to throw, CPOE, aggressiveness"),
     ("ngs_rushing",        "data/nflverse/ngs_rushing.csv",              "NGS: RB rush efficiency, yards over expected"),
     ("ngs_receiving",      "data/nflverse/ngs_receiving.csv",            "NGS: WR/TE separation, YAC above expected"),
@@ -144,53 +115,31 @@ def load_table(conn, name, path_str, desc, force=False):
 
 def build_views(conn):
     """Create convenience views that join commonly used tables."""
-    # Player-season view with PFF + NGS
+    # One row per player-season: box score stats + NGS passing. No PFF inputs.
     conn.execute("DROP VIEW IF EXISTS v_player_season")
+    conn.execute("DROP VIEW IF EXISTS v_player_season_v5")
     conn.execute("""
         CREATE VIEW v_player_season AS
         SELECT
-            m.*,
-            p.grades_offense    AS pff_offense_grade,
-            p.grades_pass       AS pff_pass_grade,
-            p.grades_run        AS pff_run_grade,
+            m.display_name AS player_name,
+            m.position,
+            s.*,
             n.avg_time_to_throw AS ngs_time_to_throw,
             n.aggressiveness    AS ngs_aggressiveness,
             n.completion_percentage_above_expectation AS ngs_cpoe
-        FROM master_unified m
-        LEFT JOIN pff_offense p
-            ON CAST(m.pff_id AS VARCHAR) = CAST(p.player_id AS VARCHAR)
-            AND m.season = p.season
+        FROM player_stats_seasonal s
+        LEFT JOIN (
+            SELECT gsis_id, any_value(display_name) AS display_name, any_value(position) AS position
+            FROM players_meta WHERE gsis_id IS NOT NULL GROUP BY gsis_id
+        ) m ON s.player_id = m.gsis_id
         LEFT JOIN ngs_passing n
-            ON m.player_id = n.player_gsis_id
-            AND m.season = n.season
+            ON s.player_id = n.player_gsis_id
+            AND s.season = n.season
+            AND n.week = 0
+            AND n.season_type = 'REG'
+            AND s.season_type = 'REG'
     """)
-    print("  ✅ view: v_player_season (master + PFF offense + NGS passing)")
-
-    # All-position player-season view built off the roster-spine master
-    conn.execute("DROP VIEW IF EXISTS v_player_season_v5")
-    conn.execute("""
-        CREATE VIEW v_player_season_v5 AS
-        SELECT
-            m.*,
-            po.grades_offense AS pff_offense_grade,
-            pd.grades_defense AS pff_defense_grade,
-            pb.grades_offense AS pff_blocking_grade,
-            np.completion_percentage_above_expectation AS ngs_pass_cpoe_raw
-        FROM master_v5 m
-        LEFT JOIN pff_offense po
-            ON CAST(m.pff_id AS VARCHAR) = CAST(po.player_id AS VARCHAR)
-            AND m.season = po.season
-        LEFT JOIN pff_defense pd
-            ON CAST(m.pff_id AS VARCHAR) = CAST(pd.player_id AS VARCHAR)
-            AND m.season = pd.season
-        LEFT JOIN pff_blocking pb
-            ON CAST(m.pff_id AS VARCHAR) = CAST(pb.player_id AS VARCHAR)
-            AND m.season = pb.season
-        LEFT JOIN ngs_passing np
-            ON m.player_id = np.player_gsis_id
-            AND m.season = np.season
-    """)
-    print("  ✅ view: v_player_season_v5 (master_v5 + offense/defense/blocking PFF + NGS passing)")
+    print("  ✅ view: v_player_season (season stats + NGS passing)")
 
 
 def main():
@@ -231,9 +180,9 @@ def main():
     print("\nQuery from Python:")
     print("  import duckdb")
     print(f"  conn = duckdb.connect('{DB_PATH}')")
-    print("  conn.execute('SELECT * FROM master_v5 LIMIT 5').df()")
+    print("  conn.execute('SELECT * FROM v_player_season LIMIT 5').df()")
     print("\nQuery from CLI:")
-    print(f"  duckdb {DB_PATH} -c \"SELECT * FROM master_v5 LIMIT 5\"")
+    print(f"  duckdb {DB_PATH} -c \"SELECT * FROM v_player_season LIMIT 5\"")
 
 
 if __name__ == "__main__":
