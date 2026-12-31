@@ -342,6 +342,6 @@ nb = {
     "cells": cells
 }
 
-with open('/Users/zacheryvienneau/Desktop/Projects/sports-analytics/notebooks/model1b_defense_surplus.ipynb', 'w') as f:
+with open('notebooks/model1b_defense_surplus.ipynb', 'w') as f:
     json.dump(nb, f, indent=1)
 print('model1b_defense_surplus.ipynb written')

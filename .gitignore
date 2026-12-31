@@ -86,3 +86,13 @@ desktop.ini
 *.cache
 .cache/
 logs/
+
+# ─────────────────────────────────────────────────────────────────
+# LOCAL ONLY — generated data, working notes, source-specific scrapers
+# ─────────────────────────────────────────────────────────────────
+models/
+docs/pff-removal/
+PROJECT_CHARTER.md
+data_sources.yaml
+scripts/scrape_*.py
+scripts/pff_scraper.py
