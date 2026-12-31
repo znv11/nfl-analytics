@@ -16,7 +16,11 @@ The app talks to the FastAPI backend through `/api`, so the API should also be r
 python3 -m uvicorn api.main:app --reload
 ```
 
-## Current Screens
+## Status (December 2026)
+
+The licensed grade data and the models built from it were removed. The Rankings screen, internal grades, team strength, rookie projections, historical draft years and the 2024 team view are empty until those models are rebuilt on open data. Search, player reports, the 2026 draft board, 2026 team pages and the preview watchlist still work with local data.
+
+## Screens
 
 - Home/search with autocomplete from local NFL, 2026 preview, and draft-prospect layers
 - Player reports with career tables, college/source coverage, current contract card, return summaries when seeded, and 2026 preview context

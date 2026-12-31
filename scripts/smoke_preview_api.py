@@ -104,9 +104,6 @@ def main() -> None:
     cam = assert_ok(client, "/player/Cam%20Ward")
     if not cam.get("preview_details", {}).get("is_current_rookie"):
         raise AssertionError("Cam Ward should be flagged as current rookie preview")
-    cam_passing = cam.get("college_stats", {}).get("pff", {}).get("passing", [])
-    if len(cam_passing) < 5 or cam_passing[-1].get("yards") != 4313:
-        raise AssertionError("Cam Ward should expose local PFF NCAA passing rows through 2024")
 
     cam_miller = assert_ok(client, "/player/Cam%20Miller")
     cam_miller_preview = cam_miller.get("preview_details", {})
@@ -128,10 +125,6 @@ def main() -> None:
     if len(prospect.get("college_stats", {}).get("cfbd_seasons", [])) < 2:
         raise AssertionError("Fernando Mendoza should expose CFBD college production rows")
 
-    bain = assert_ok(client, "/player/Rueben%20Bain%20Jr.")
-    if not bain.get("college_stats", {}).get("pff", {}).get("defense"):
-        raise AssertionError("Rueben Bain Jr. should expose PFF NCAA defensive rows")
-
     draft = assert_ok(client, "/rookies?draft_year=2026&limit=5")
     names = [p.get("player_name") for p in draft.get("players", [])]
     if "Fernando Mendoza" not in names or "Jeremiyah Love" not in names:
@@ -141,17 +134,6 @@ def main() -> None:
     names = [p.get("player_name") for p in rookies.get("players", [])]
     if "Cam Ward" not in names:
         raise AssertionError(f"2025 rookie view missing Cam Ward; got {names}")
-
-    historical_all = assert_ok(client, "/rookies?mode=historical&limit=20")
-    if historical_all.get("source") != "model4_rookie_projections":
-        raise AssertionError("Historical draft view should use model4 rookie projections")
-    years = historical_all.get("available_draft_years", [])
-    if 2024 not in years or 2000 not in years:
-        raise AssertionError(f"Historical draft view should expose all modeled years; got {years[:5]} ... {years[-5:]}")
-
-    historical_2024 = assert_ok(client, "/rookies?draft_year=2024&limit=5")
-    if {p.get("draft_year") for p in historical_2024.get("players", [])} != {2024}:
-        raise AssertionError("2024 draft model view should return only 2024 rows")
 
     team_2026 = assert_ok(client, "/team/NE?season=2026")
     if team_2026.get("source") not in {"players_preview_2026", "team_strength_2026_v1"} or team_2026.get("season") != 2026:
@@ -169,9 +151,6 @@ def main() -> None:
         raise AssertionError(f"Preview watchlist should expose unassigned/retired no-team rows; got {preview_watchlist.get('summary')}")
     if not all(p.get("preview_roster_status") == "unassigned_rookie_preview" for p in preview_watchlist.get("players", [])):
         raise AssertionError("Unassigned preview bucket should only return unassigned rookie preview rows")
-    team_2024 = assert_ok(client, "/team/NE?season=2024")
-    if team_2024.get("season") != 2024:
-        raise AssertionError("2024 team page should still expose the 2024 model")
 
     print("Preview API smoke checks passed.")
 

@@ -44,14 +44,12 @@ def main() -> None:
     require_player_keys(client, "preview watchlist", "/preview/players?bucket=watchlist&limit=100")
 
     team_2026 = assert_ok(client, "/team/NE?season=2026")
-    team_2024 = assert_ok(client, "/team/NE?season=2024")
-    if team_2026.get("season") != 2026 or team_2024.get("season") != 2024:
+    if team_2026.get("season") != 2026:
         raise AssertionError("Team detail endpoints must preserve explicit season context")
 
     teams_2026 = assert_ok(client, "/teams?season=2026")
-    teams_2024 = assert_ok(client, "/teams?season=2024")
-    if len(teams_2026.get("teams", [])) != 32 or len(teams_2024.get("teams", [])) != 32:
-        raise AssertionError("League overview should expose 32 teams for both 2026 preview and 2024 model views")
+    if len(teams_2026.get("teams", [])) != 32:
+        raise AssertionError("League overview should expose 32 teams for the 2026 preview view")
 
     team_badge = (ROOT / "frontend" / "src" / "components" / "TeamBadge.jsx").read_text()
     rankings_page = (ROOT / "frontend" / "src" / "pages" / "Rankings.jsx").read_text()
